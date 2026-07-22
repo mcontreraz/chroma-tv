@@ -6,16 +6,16 @@
 
 **Status**: Approved
 
-**Input**: Aplicación de escritorio para calibrar cuatro superficies CRT,
-reutilizar ajustes con otros videos, generar cámaras y un máster multicámara, y
+**Input**: Aplicación de escritorio para calibrar entre una y doce superficies CRT,
+reutilizar ajustes con otros videos, previsualizar y generar un máster multicámara, y
 procesar lotes de videos con una configuración guardada.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Calibrar visualmente cuatro CRT (Priority: P1)
 
-Como creador audiovisual, quiero cargar un fondo y un video, ver el contenido
-proyectado y ajustar cada pantalla desde una misma interfaz para obtener una
+Como creador audiovisual, quiero elegir entre 1 y 12 pantallas, cargar un fondo y
+un video, ver el contenido proyectado y ajustar cada pantalla para obtener una
 composición precisa sin depender de pantallas verdes.
 
 **Why this priority**: Toda salida depende de una geometría correcta y visible.
@@ -31,6 +31,9 @@ los cuatro cuadriláteros y comprobar que la vista previa coincide con los punto
    último cuadrilátero válido se conserva y se explica el problema.
 3. **Given** una sesión de render activa, **When** el usuario observa los
    controles, **Then** las acciones que crearían conflictos están deshabilitadas.
+4. **Given** una foto con superficies verdes y detección chroma activa, **When**
+   se carga el fondo, **Then** se crean y ordenan automáticamente sus polígonos y
+   el selector refleja la cantidad encontrada.
 
 ---
 
@@ -55,24 +58,26 @@ aplicación y cargar el perfil comprobando coordenadas idénticas.
 
 ---
 
-### User Story 3 - Render individual multicámara (Priority: P2)
+### User Story 3 - Previsualizar y generar el máster (Priority: P2)
 
-Como editor, quiero generar cuatro cámaras y un máster opcional que alterne entre
-ellas para usar inmediatamente el material en reproducción o postproducción.
+Como editor, quiero reproducir el montaje dentro de la aplicación y generar un
+único máster con cambios de cámara, zoom y transiciones.
 
 **Why this priority**: Convierte una calibración en entregables audiovisuales.
 
-**Independent Test**: Renderizar un video corto con una secuencia conocida y
-comprobar cámaras, cortes, duración y audio.
+**Independent Test**: Previsualizar y renderizar un video corto con una secuencia
+conocida, comprobando que ambos muestran los mismos cortes y efectos.
 
 **Acceptance Scenarios**:
 
-1. **Given** entradas válidas, **When** se renderiza, **Then** se crean cuatro
-   cámaras sincronizadas y, si está habilitado, un máster de igual duración.
+1. **Given** entradas válidas, **When** se reproduce la vista previa, **Then** el
+   canvas muestra el máster, la cámara activa y el tiempo sin crear archivos.
 2. **Given** modo secuencial, personalizado o aleatorio, **When** transcurre el
    intervalo configurado, **Then** el máster cambia al cuadrante esperado.
 3. **Given** salidas existentes, **When** se inicia el trabajo, **Then** se pide
    confirmación y las versiones anteriores sobreviven a fallos o cancelaciones.
+4. **Given** zoom o una transición configurada, **When** se previsualiza y
+   renderiza, **Then** ambos aplican el mismo efecto y temporización.
 
 ---
 
@@ -127,10 +132,9 @@ dos másteres correctos, un error aislado y un resumen completo.
   TL, TR, BR, BL, sin almacenar el video fuente.
 - **FR-007**: El sistema MUST advertir sobre cambios de perfil sin guardar y
   recuperar de forma segura una configuración ausente o corrupta.
-- **FR-008**: El render individual MUST crear cuatro cámaras correspondientes a
-  los cuadrantes superior izquierdo, superior derecho, inferior izquierdo e
-  inferior derecho.
-- **FR-009**: El sistema MUST poder crear un máster opcional mediante cortes
+- **FR-008**: Todo render MUST crear exclusivamente `master.mp4`; los cuatro
+  cuadrantes son fuentes internas y no se publican como archivos separados.
+- **FR-009**: El sistema MUST crear el máster mediante cambios
   directos en modo secuencial, personalizado o aleatorio reproducible.
 - **FR-010**: El intervalo de corte MUST ser configurable en segundos y el último
   tramo MUST limitarse a la duración restante.
@@ -150,6 +154,37 @@ dos másteres correctos, un error aislado y un resumen completo.
   mezclarlas con perfiles geométricos.
 - **FR-018**: El procesamiento MUST mantener la interfaz receptiva y bloquear
   acciones incompatibles mientras existe un trabajo activo.
+- **FR-019**: El usuario MUST poder reproducir y detener una vista previa del
+  máster dentro del canvas antes de renderizar.
+- **FR-020**: El sistema MUST ofrecer corte directo, fundido cruzado y fundido a
+  negro con duración configurable menor que la toma.
+- **FR-021**: El sistema MUST ofrecer zoom central progresivo por toma entre 0%
+  y 50%, usando la misma implementación para preview y salida.
+- **FR-022**: El usuario MUST poder seleccionar entre 1 y 12 pantallas; perfiles,
+  secuencias y render MUST admitir esa cantidad variable.
+- **FR-023**: Un check MUST activar la detección de regiones chroma al cargar el
+  fondo y un botón MUST permitir repetirla manualmente.
+- **FR-024**: La detección MUST actualizar el número encontrado, ordenar las
+  pantallas espacialmente y mantener edición manual posterior.
+- **FR-025**: Cada toma del máster MUST usar una vista de tamaño uniforme centrada
+  en el centro geométrico de la pantalla activa, independientemente de su lugar
+  en la fotografía.
+- **FR-026**: Las transiciones MUST incluir también barrido horizontal,
+  deslizamiento, zoom cruzado y desenfoque cruzado.
+- **FR-027**: La previsualización MUST procesar video fuera del hilo de interfaz,
+  descartar frames atrasados y permanecer cancelable mientras reproduce.
+- **FR-028**: El panel de controles MUST ofrecer desplazamiento vertical para que
+  preview, efectos y render sean accesibles en cualquier altura de ventana.
+- **FR-029**: Para superficies con chroma suficiente, el usuario MUST poder
+  colocar el video detrás de los detalles no verdes del vidrio, preservando
+  reflejos y brillos del fondo.
+- **FR-030**: Cada pantalla MUST mostrar en el editor un rectángulo de encuadre
+  independiente del polígono de proyección.
+- **FR-031**: El usuario MUST poder ajustar globalmente el margen del encuadre
+  entre 0% y 200%; preview y render MUST recortar y escalar ese mismo rectángulo.
+- **FR-032**: El encuadre MUST conservar la relación de aspecto de salida y ser
+  suficientemente estrecho para excluir pantallas vecinas cuando el margen lo
+  permita.
 
 ### Key Entities
 
@@ -175,12 +210,22 @@ dos másteres correctos, un error aislado y un resumen completo.
   resultados publicados previamente.
 - **SC-006**: El 100% de las secuencias aleatorias con semilla se reproducen de
   forma idéntica y nunca repiten cámara en cortes consecutivos.
+- **SC-007**: Para una misma configuración, preview y render seleccionan la misma
+  cámara y el mismo estado de efecto en cada índice de frame.
+- **SC-008**: Una imagen sintética con N regiones verdes grandes produce N
+  polígonos editables y ninguna salida de cámara adicional.
+- **SC-009**: Durante 1 segundo de preview pesado, el event loop procesa al menos
+  20 actualizaciones independientes y Detener responde sin esperar el render.
+- **SC-010**: Para dos pantallas separadas, el encuadre predeterminado de una no
+  contiene píxeles pertenecientes a la otra.
 
 ## Assumptions
 
 - Una fuente se proyecta simultáneamente sobre los cuatro CRT.
 - El máster muestra el cuadrante completo, incluyendo CRT y entorno.
-- El render individual produce cámaras y un máster opcional; el batch solo máster.
+- Todo flujo produce exclusivamente un máster; no se guardan cámaras separadas.
 - El patrón aleatorio usa la misma semilla para todos los videos del lote.
+- La autodetección se limita a chroma verde; fotos sin chroma requieren ajuste
+  manual desde las N zonas iniciales.
 - Los medios permanecen locales y el usuario dispone de espacio suficiente.
 - Fundidos, timeline manual, render paralelo e instalador quedan fuera de alcance.

@@ -1,0 +1,18 @@
+{
+  "version": 4,
+  "mode": "custom",
+  "interval_seconds": 6.0,
+  "custom_sequence": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "seed": 50,
+  "transition": "slide",
+  "transition_seconds": 2.0,
+  "zoom_enabled": true,
+  "zoom_percent": 0.5,
+  "video_behind_screen": true,
+  "framing_padding_percent": 35.0
+}

@@ -1,0 +1,120 @@
+# ADR-0001: Desktop corner-pinning and master-only rendering architecture
+
+- **Status**: Accepted
+- **Date**: 2026-07-21
+- **Last amended**: 2026-07-22
+- **Decision owners**: Project owner and Codex
+
+## Context
+
+The original project was a single OpenCV script that detected four green areas,
+projected one video into them and wrote one full-background MP4. The product now
+needs an interactive desktop editor, reusable calibrations, variable screen
+counts, multicamera-style editing, batch work, preview, effects and source audio.
+
+Tkinter must remain responsive while OpenCV processes large backgrounds. Preview
+must match the final result, and failed/cancelled renders must not damage previous
+outputs. Automatic detection is expected for chroma surfaces but cannot reliably
+identify arbitrary monitors in an unconstrained photograph.
+
+## Decision
+
+### Application boundaries
+
+- `chromatv/gui.py` owns Tkinter state and consumes queued worker events.
+- `chromatv/geometry.py` owns validation, chroma detection, perspective
+  composition and screen-centered camera views.
+- `chromatv/renderer.py` owns sequencing, effects, video writing, cancellation,
+  FFmpeg audio multiplexing and transactional publication.
+- `chromatv/persistence.py` owns versioned atomic JSON stores.
+- `chromatv/models.py` defines immutable requests, settings and profile contracts.
+
+No worker may mutate a Tk widget. Preview decoding/composition uses a daemon
+worker and a two-frame queue; stale frames are dropped instead of blocking the UI.
+
+### Calibration and detection
+
+- A profile contains 1–12 convex quadrilaterals in TL, TR, BR, BL order.
+- Coordinates are source-background pixels and are validated before preview,
+  save and render.
+- Optional chroma detection thresholds green in HSV, cleans the mask, extracts
+  large contours and orders them left-to-right by visual rows.
+- When chroma is absent or disabled, the selected number of editable fallback
+  regions is generated. Generic non-chroma monitor detection is intentionally not
+  claimed as reliable.
+
+### Master construction
+
+- Every job publishes only `master.mp4`.
+- Projection and camera framing are separate concepts: the editable quadrilateral
+  controls where video appears inside a screen, while the cyan rectangle controls
+  what portion of the photograph becomes that screen's master shot.
+- A screen is first filled by perspective projection. If the “video behind”
+  option is enabled and enough chroma exists, non-green CRT details are restored
+  above the projection to retain glass reflections and highlights.
+- Each camera view derives from an aspect-correct crop around its screen polygon.
+  A configurable margin controls surrounding context; the crop is resized to
+  half-background output resolution and shown as a cyan guide in the editor.
+- `MasterDirector` is shared by preview and render. It supports sequential,
+  custom and deterministic random selection; progressive zoom; cut, crossfade,
+  fade-to-black, wipe, slide, zoom-cross and blur-cross transitions.
+- Each screen has an independent, **editable** framing rectangle (the cyan
+  guide). The editor exposes drag handles on the corners and body of the active
+  screen's rectangle; corner dragging resizes while locking the output aspect
+  ratio and body dragging translates it, both clamped to the photograph. The
+  `Margen por defecto %` setting and the *Restablecer encuadre activo* button
+  derive or reset framing rectangles from the screen polygons; once edited,
+  framing rectangles are stored per profile and travel with calibration so the
+  chosen master shot no longer drifts with polygon edits.
+
+### Desktop interaction
+
+- The editor's right column is vertically scrollable so file, geometry, effects,
+  preview and render actions remain reachable at every supported window height.
+- Starting or stopping master preview must never wait for OpenCV composition to
+  finish. Stop signals invalidate the preview generation and late frames are
+  ignored.
+- The cyan guide is saved as editable per-screen coordinates on the profile
+  (defaulting to the centered, margin-derived rectangle when first generated or
+  reset). This lets the operator choose the exact photograph region that becomes
+  each master shot, while the locked output aspect ratio prevents distortion
+  between calibration and rendering.
+
+### Media and persistence
+
+- OpenCV writes a temporary MPEG-4 video stream.
+- FFmpeg maps optional source audio and encodes it to AAC.
+- Temporary outputs are moved into place only after success; previous outputs are
+  backed up and restored if publication fails.
+- `config_vertices.json` stores profiles (vertices and per-screen framing
+  rectangles). `app_settings.json` stores master and layering preferences. Both
+  are local, versioned and atomically replaced.
+
+## Consequences
+
+### Positive
+
+- UI responsiveness is independent of frame processing speed.
+- Preview and final video use one effects implementation.
+- Screen count and photo layout are no longer tied to a 2×2 grid.
+- Tight, visible camera guides prevent adjacent CRTs from leaking into a shot
+  without duplicating another set of manually maintained points.
+- Batch failures are isolated, audio is retained and old outputs survive errors.
+
+### Trade-offs and limitations
+
+- Preview is silent; audio is attached only to the rendered MP4.
+- Chroma detection is green-specific. Arbitrary photographs require manual
+  calibration or a future trained segmentation model.
+- Output resolution remains half the background dimensions; tight source crops
+  are upscaled to that resolution.
+- Near image boundaries, an encuadre is shifted to remain within the photo, so
+  its screen cannot always occupy the mathematically exact frame center. Editing
+  also clamps and may shrink the rectangle to keep the output aspect ratio.
+- OpenCV rendering is CPU-bound and jobs are processed sequentially.
+
+## Revisit when
+
+- Non-chroma automatic detection becomes a committed requirement.
+- Output resolution/aspect ratio must be user-configurable.
+- Preview audio, GPU rendering or parallel batch execution is required.
