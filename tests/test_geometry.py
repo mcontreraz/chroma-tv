@@ -174,6 +174,25 @@ class FramingRectTests(unittest.TestCase):
         self.assertTrue(np.any(views[1][:, :, 2] == 200))
         self.assertFalse(np.any(views[1][:, :, 0] == 255))
 
+    def test_resize_by_bottom_edge_keeps_aspect_and_top(self):
+        from chromatv.geometry import resize_rect_by_bottom_edge
+        rect = (40.0, 40.0, 80.0, 80.0)
+        result = resize_rect_by_bottom_edge(rect, (60.0, 120.0), (200, 200), 1.0)
+        x0, y0, x1, y1 = normalize_rect(result)
+        self.assertAlmostEqual(y0, 40.0, places=1)
+        self.assertAlmostEqual((x1 - x0) / (y1 - y0), 1.0, places=1)
+        self.assertGreater(y1 - y0, 40.0)
+        self.assertLessEqual(x1, 200)
+        self.assertLessEqual(y1, 200)
+
+    def test_resize_by_bottom_edge_clamps_to_image_bottom(self):
+        from chromatv.geometry import resize_rect_by_bottom_edge
+        rect = (50.0, 180.0, 90.0, 190.0)
+        result = resize_rect_by_bottom_edge(rect, (70.0, 500.0), (200, 200), 1.0)
+        x0, y0, x1, y1 = normalize_rect(result)
+        self.assertLessEqual(y1, 200)
+        self.assertLessEqual(x1, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

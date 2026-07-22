@@ -101,6 +101,56 @@ def resize_rect_keep_aspect(
     return clamp_rect((x0, y0, x1, y1), image_size)
 
 
+def resize_rect_by_bottom_edge(
+    rect: FramingRect,
+    point: Tuple[float, float],
+    image_size: Tuple[int, int],
+    aspect_ratio: float,
+) -> FramingRect:
+    """Resize a rect by dragging its bottom edge, keeping aspect ratio.
+
+    The top edge stays fixed. The width grows to match the new height
+    (or shrinks if pulled up), anchored at the horizontal center.
+    The result stays inside the image bounds.
+    """
+    if aspect_ratio <= 0 or not math.isfinite(aspect_ratio):
+        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+    width, height = image_size
+    x0, y0, x1, y1 = normalize_rect(rect)
+    cx = (x0 + x1) / 2.0
+    top = y0
+    bottom = point[1]
+    desired_h = bottom - top
+    if desired_h < MIN_RECT_SIDE:
+        desired_h = MIN_RECT_SIDE
+    desired_w = desired_h * aspect_ratio
+    # Clamp height to image bounds, then width accordingly.
+    max_h = float(height) - top
+    desired_h = min(desired_h, max_h)
+    desired_w = desired_h * aspect_ratio
+    # Clamp width to image bounds, shrinking height if needed.
+    max_w = float(width)
+    if desired_w > max_w:
+        desired_w = max_w
+        desired_h = desired_w / aspect_ratio
+    desired_w = max(MIN_RECT_SIDE * aspect_ratio, desired_w)
+    desired_h = desired_w / aspect_ratio
+    new_x0 = cx - desired_w / 2.0
+    new_x1 = cx + desired_w / 2.0
+    new_y0 = top
+    new_y1 = top + desired_h
+    new_x0 = max(0.0, new_x0)
+    new_x1 = min(float(width), new_x1)
+    new_y0 = max(0.0, new_y0)
+    new_y1 = min(float(height), new_y1)
+    new_w = new_x1 - new_x0
+    new_h = new_y1 - new_y0
+    if new_w < MIN_RECT_SIDE * aspect_ratio or new_h < MIN_RECT_SIDE:
+        # Fall back to the original rect if the constrained resize is too small.
+        return clamp_rect(rect, image_size)
+    return (new_x0, new_y0, new_x1, new_y1)
+
+
 def validate_framing_rects(
     rects: Sequence[Sequence[float]],
     image_size: Tuple[int, int],
