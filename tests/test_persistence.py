@@ -59,6 +59,46 @@ class PersistenceTests(unittest.TestCase):
             store.save(expected)
             self.assertEqual(store.load(), expected)
 
+    def test_settings_round_trip_random_transitions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SettingsStore(Path(directory) / "settings.json")
+            expected = MasterEditSettings(
+                mode="sequential",
+                interval_seconds=2,
+                transition="cut",
+                transition_seconds=0.5,
+                random_transitions=True,
+                random_transition_pool=("wipe", "slide", "cut"),
+            )
+            store.save(expected)
+            self.assertEqual(store.load(), expected)
+
+    def test_settings_v4_loads_with_random_defaults(self):
+        import json as _json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            legacy = {
+                "version": 4,
+                "mode": "sequential",
+                "interval_seconds": 5.0,
+                "custom_sequence": [1, 2, 3, 4],
+                "seed": 42,
+                "transition": "cut",
+                "transition_seconds": 0.5,
+                "zoom_enabled": False,
+                "zoom_percent": 8.0,
+                "video_behind_screen": True,
+                "framing_padding_percent": 35.0,
+            }
+            with path.open("w", encoding="utf-8") as handle:
+                _json.dump(legacy, handle)
+            settings = SettingsStore(path).load()
+            self.assertFalse(settings.random_transitions)
+            self.assertEqual(
+                settings.random_transition_pool,
+                MasterEditSettings().random_transition_pool,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -90,6 +90,56 @@ class SequencingTests(unittest.TestCase):
             self.assertEqual(int(director.render(views, 10).mean()), 10)
             self.assertLess(abs(int(director.render(views, 14).mean()) - 90), 2)
 
+    def test_random_transitions_are_reproducible_and_from_pool(self):
+        pool = ("crossfade", "wipe", "blur_cross")
+        settings = MasterEditSettings(
+            mode="sequential",
+            interval_seconds=1,
+            seed=31337,
+            random_transitions=True,
+            random_transition_pool=pool,
+        )
+        first = MasterDirector(settings, fps=10)
+        again = MasterDirector(settings, fps=10)
+        shots = 50
+        seq_a = [first.transition_for_shot(i) for i in range(shots)]
+        seq_b = [again.transition_for_shot(i) for i in range(shots)]
+        self.assertEqual(seq_a, seq_b)
+        self.assertTrue(set(seq_a).issubset(set(pool)))
+        self.assertGreater(len(set(seq_a)), 1, "El sorteo nunca vario la transicion.")
+
+    def test_random_transition_cut_only_pool_disables_transitions(self):
+        settings = MasterEditSettings(
+            mode="sequential",
+            interval_seconds=1,
+            seed=1,
+            random_transitions=True,
+            random_transition_pool=("cut",),
+        )
+        director = MasterDirector(settings, fps=10)
+        self.assertEqual(director.transition_frames, 0)
+        for shot in range(5):
+            self.assertEqual(director.transition_for_shot(shot), "cut")
+
+    def test_random_transitions_validates_pool(self):
+        with self.assertRaises(ValueError):
+            MasterEditSettings(
+                random_transitions=True,
+                random_transition_pool=(),
+            ).validate()
+        with self.assertRaises(ValueError):
+            MasterEditSettings(
+                random_transitions=True,
+                random_transition_pool=("not_a_transition",),
+            ).validate()
+        with self.assertRaises(ValueError):
+            MasterEditSettings(
+                interval_seconds=1,
+                transition_seconds=2,
+                random_transitions=True,
+                random_transition_pool=("crossfade",),
+            ).validate()
+
 
 if __name__ == "__main__":
     unittest.main()

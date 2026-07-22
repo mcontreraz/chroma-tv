@@ -10,6 +10,13 @@ Polygon = Tuple[Point, Point, Point, Point]
 Vertices = Tuple[Polygon, ...]
 FramingRect = Tuple[float, float, float, float]
 
+ALL_TRANSITIONS = (
+    "cut", "crossfade", "fade_black", "wipe", "slide", "zoom_cross", "blur_cross"
+)
+RANDOM_TRANSITION_POOL_DEFAULT = (
+    "crossfade", "fade_black", "wipe", "slide", "zoom_cross", "blur_cross"
+)
+
 
 class BatchStatus(str, Enum):
     PENDING = "Pendiente"
@@ -42,6 +49,8 @@ class MasterEditSettings:
     zoom_percent: float = 8.0
     video_behind_screen: bool = True
     framing_padding_percent: float = 35.0
+    random_transitions: bool = False
+    random_transition_pool: Tuple[str, ...] = RANDOM_TRANSITION_POOL_DEFAULT
 
     def validate(self) -> None:
         if self.mode not in ("sequential", "custom", "random"):
@@ -52,9 +61,7 @@ class MasterEditSettings:
             not self.custom_sequence or any(c < 1 for c in self.custom_sequence)
         ):
             raise ValueError("La secuencia debe contener números de pantalla positivos.")
-        if self.transition not in (
-            "cut", "crossfade", "fade_black", "wipe", "slide", "zoom_cross", "blur_cross"
-        ):
+        if self.transition not in ALL_TRANSITIONS:
             raise ValueError("La transición seleccionada no es válida.")
         if self.transition_seconds < 0:
             raise ValueError("La transición no puede tener duración negativa.")
@@ -64,6 +71,27 @@ class MasterEditSettings:
             raise ValueError("El zoom debe estar entre 0% y 50%.")
         if not 0 <= self.framing_padding_percent <= 200:
             raise ValueError("El margen de encuadre debe estar entre 0% y 200%.")
+        if self.random_transitions:
+            if not 1 <= len(self.random_transition_pool) <= len(ALL_TRANSITIONS):
+                raise ValueError(
+                    "Selecciona al menos una transición para el sorteo aleatorio."
+                )
+            invalid = [
+                name
+                for name in self.random_transition_pool
+                if name not in ALL_TRANSITIONS
+            ]
+            if invalid:
+                raise ValueError(
+                    "Transiciones de sorteo no válidas: %s" % ", ".join(sorted(invalid))
+                )
+            has_blend = any(
+                name != "cut" for name in self.random_transition_pool
+            )
+            if has_blend and self.transition_seconds >= self.interval_seconds:
+                raise ValueError(
+                    "La duración de transición debe ser menor que cada toma."
+                )
 
 
 @dataclass(frozen=True)

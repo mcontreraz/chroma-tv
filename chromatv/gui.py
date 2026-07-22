@@ -6,7 +6,7 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -31,6 +31,7 @@ from .geometry import (
     validate_vertices,
 )
 from .models import (
+    ALL_TRANSITIONS,
     BatchItem,
     BatchStatus,
     CalibrationProfile,
@@ -138,6 +139,12 @@ class ChromaTVApp:
         self.transition_var = tk.StringVar(
             value=TRANSITION_NAMES.get(settings.transition, "Corte directo")
         )
+        self.random_transitions_var = tk.BooleanVar(value=settings.random_transitions)
+        self.random_transition_pool_vars: Dict[str, tk.BooleanVar] = {}
+        for name in ALL_TRANSITIONS:
+            self.random_transition_pool_vars[name] = tk.BooleanVar(
+                value=name in settings.random_transition_pool
+            )
         self.transition_seconds_var = tk.StringVar(value=str(settings.transition_seconds))
         self.zoom_enabled_var = tk.BooleanVar(value=settings.zoom_enabled)
         self.zoom_percent_var = tk.StringVar(value=str(settings.zoom_percent))
@@ -338,39 +345,60 @@ class ChromaTVApp:
         ttk.Label(master, text="Semilla:").grid(row=3, column=0, sticky="w", pady=2)
         ttk.Entry(master, textvariable=self.seed_var).grid(row=3, column=1, sticky="ew", pady=2)
         ttk.Label(master, text="Transición:").grid(row=4, column=0, sticky="w", pady=2)
-        ttk.Combobox(
+        self.transition_combo = ttk.Combobox(
             master,
             textvariable=self.transition_var,
             values=tuple(TRANSITION_LABELS),
             state="readonly",
             width=17,
-        ).grid(row=4, column=1, sticky="ew", pady=2)
+        )
+        self.transition_combo.grid(row=4, column=1, sticky="ew", pady=2)
         ttk.Label(master, text="Duración (s):").grid(row=5, column=0, sticky="w", pady=2)
         ttk.Entry(master, textvariable=self.transition_seconds_var).grid(
             row=5, column=1, sticky="ew", pady=2
         )
+        random_check = ttk.Checkbutton(
+            master,
+            text="Transiciones aleatorias",
+            variable=self.random_transitions_var,
+            command=self._toggle_random_transitions,
+        )
+        random_check.grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        pool_frame = ttk.Frame(master)
+        pool_frame.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(2, 4))
+        ttk.Label(pool_frame, text="Sortear:").pack(side="left")
+        self.transition_pool_widgets: Dict[str, ttk.Widget] = {}
+        for name in ALL_TRANSITIONS:
+            check = ttk.Checkbutton(
+                pool_frame,
+                text=TRANSITION_NAMES.get(name, name),
+                variable=self.random_transition_pool_vars[name],
+            )
+            check.pack(side="left", padx=(4, 0), fill="x")
+            self.transition_pool_widgets[name] = check
+        self._toggle_random_transitions()
         ttk.Checkbutton(master, text="Zoom progresivo", variable=self.zoom_enabled_var).grid(
-            row=6, column=0, sticky="w", pady=2
+            row=8, column=0, sticky="w", pady=2
         )
         ttk.Entry(master, textvariable=self.zoom_percent_var, width=8).grid(
-            row=6, column=1, sticky="ew", pady=2
+            row=8, column=1, sticky="ew", pady=2
         )
         ttk.Checkbutton(
             master,
             text="Video detrás del vidrio/reflejos",
             variable=self.video_behind_var,
-        ).grid(row=7, column=0, columnspan=2, sticky="w", pady=2)
+        ).grid(row=9, column=0, columnspan=2, sticky="w", pady=2)
         ttk.Label(master, text="Margen por defecto %:").grid(
-            row=8, column=0, sticky="w", pady=2
+            row=10, column=0, sticky="w", pady=2
         )
         framing_entry = ttk.Entry(master, textvariable=self.framing_padding_var)
-        framing_entry.grid(row=8, column=1, sticky="ew", pady=2)
+        framing_entry.grid(row=10, column=1, sticky="ew", pady=2)
         framing_entry.bind("<Return>", lambda _event: self._refresh_preview())
         framing_entry.bind("<FocusOut>", lambda _event: self._refresh_preview())
         master.columnconfigure(1, weight=1)
 
         preview_actions = ttk.Frame(master)
-        preview_actions.grid(row=9, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        preview_actions.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.preview_master_button = ttk.Button(
             preview_actions, text="▶ Previsualizar máster", command=self._start_master_preview
         )
@@ -1234,6 +1262,25 @@ class ChromaTVApp:
             self.profile_var.set(active.name)
         self.status_var.set("Cambios de calibración sin guardar.")
 
+    def _toggle_random_transitions(self) -> None:
+        enabled = self.random_transitions_var.get()
+        try:
+            self.transition_combo.configure(state="disabled" if enabled else "readonly")
+        except tk.TclError:
+            pass
+        for widget in self.transition_pool_widgets.values():
+            try:
+                widget.configure(state="normal" if enabled else "disabled")
+            except tk.TclError:
+                pass
+
+    def _random_transition_pool(self) -> Tuple[str, ...]:
+        return tuple(
+            name
+            for name, var in self.random_transition_pool_vars.items()
+            if var.get()
+        )
+
     # ---------- master settings and individual render ----------
 
     def _master_settings(self) -> MasterEditSettings:
@@ -1250,6 +1297,8 @@ class ChromaTVApp:
                 zoom_percent=float(self.zoom_percent_var.get()),
                 video_behind_screen=self.video_behind_var.get(),
                 framing_padding_percent=float(self.framing_padding_var.get()),
+                random_transitions=self.random_transitions_var.get(),
+                random_transition_pool=self._random_transition_pool(),
             )
             settings.validate()
             if self.vertices is not None and settings.mode == "custom" and any(

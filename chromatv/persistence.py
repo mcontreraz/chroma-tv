@@ -179,7 +179,7 @@ class CalibrationStore:
 
 
 class SettingsStore:
-    VERSION = 4
+    VERSION = 5
 
     def __init__(self, path: Path):
         self.file = AtomicJsonFile(path)
@@ -188,8 +188,12 @@ class SettingsStore:
         if not self.file.path.exists():
             return MasterEditSettings()
         raw = self.file.read()
-        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, self.VERSION):
+        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, self.VERSION):
             raise ValueError("Versión de preferencias no compatible.")
+        pool_raw = raw.get("random_transition_pool")
+        pool = tuple(pool_raw) if isinstance(pool_raw, (list, tuple)) else ()
+        if not pool:
+            pool = MasterEditSettings().random_transition_pool
         settings = MasterEditSettings(
             mode=str(raw.get("mode", "sequential")),
             interval_seconds=float(raw.get("interval_seconds", 5.0)),
@@ -201,6 +205,8 @@ class SettingsStore:
             zoom_percent=float(raw.get("zoom_percent", 8.0)),
             video_behind_screen=bool(raw.get("video_behind_screen", True)),
             framing_padding_percent=float(raw.get("framing_padding_percent", 35.0)),
+            random_transitions=bool(raw.get("random_transitions", False)),
+            random_transition_pool=pool,
         )
         settings.validate()
         return settings
@@ -220,5 +226,7 @@ class SettingsStore:
                 "zoom_percent": settings.zoom_percent,
                 "video_behind_screen": settings.video_behind_screen,
                 "framing_padding_percent": settings.framing_padding_percent,
+                "random_transitions": settings.random_transitions,
+                "random_transition_pool": list(settings.random_transition_pool),
             }
         )

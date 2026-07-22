@@ -68,14 +68,34 @@ class MasterDirector:
         self.fps = fps if fps > 0 else 30.0
         self.sequence = MasterSequence(settings, screen_count)
         self.interval_frames = max(1, int(round(settings.interval_seconds * self.fps)))
-        self.transition_frames = (
-            0
-            if settings.transition == "cut"
-            else max(1, int(round(settings.transition_seconds * self.fps)))
-        )
+        self._random_transitions = settings.random_transitions
+        self._random_pool = tuple(settings.random_transition_pool)
+        self._random = random.Random(settings.seed)
+        if self._random_transitions:
+            self._transition_table: List[str] = []
+            transition_frames = (
+                0
+                if "cut" in self._random_pool and len(self._random_pool) == 1
+                else max(1, int(round(settings.transition_seconds * self.fps)))
+            )
+        else:
+            self._transition_table = []
+            transition_frames = (
+                0
+                if settings.transition == "cut"
+                else max(1, int(round(settings.transition_seconds * self.fps)))
+            )
+        self.transition_frames = transition_frames
 
     def camera_for_frame(self, frame_index: int) -> int:
         return self.sequence.camera_for_shot(frame_index // self.interval_frames)
+
+    def transition_for_shot(self, shot: int) -> str:
+        if not self._random_transitions:
+            return self.settings.transition
+        while len(self._transition_table) <= shot:
+            self._transition_table.append(self._random.choice(self._random_pool))
+        return self._transition_table[shot]
 
     def render(self, views, frame_index: int):
         shot = frame_index // self.interval_frames
@@ -83,25 +103,33 @@ class MasterDirector:
         camera = self.sequence.camera_for_shot(shot)
         shot_progress = local_frame / max(1, self.interval_frames - 1)
         current = self._zoom(views[camera], shot_progress)
-        if shot == 0 or not self.transition_frames or local_frame >= self.transition_frames:
+        transition = self.transition_for_shot(shot)
+        if shot == 0 or transition == "cut":
+            return current
+        transition_frames = (
+            0
+            if self._random_transitions and transition == "cut"
+            else self.transition_frames
+        )
+        if not transition_frames or local_frame >= transition_frames:
             return current
 
         previous_camera = self.sequence.camera_for_shot(shot - 1)
         previous = self._zoom(views[previous_camera], 1.0)
-        alpha = local_frame / max(1, self.transition_frames - 1)
+        alpha = local_frame / max(1, transition_frames - 1)
         alpha = min(1.0, max(0.0, alpha))
-        if self.settings.transition == "crossfade":
+        if transition == "crossfade":
             return cv2.addWeighted(previous, 1.0 - alpha, current, alpha, 0)
-        if self.settings.transition == "fade_black":
+        if transition == "fade_black":
             if alpha < 0.5:
                 return cv2.convertScaleAbs(previous, alpha=max(0.0, 1.0 - alpha * 2.0))
             return cv2.convertScaleAbs(current, alpha=max(0.0, (alpha - 0.5) * 2.0))
-        if self.settings.transition == "wipe":
+        if transition == "wipe":
             split = int(round(current.shape[1] * alpha))
             result = previous.copy()
             result[:, :split] = current[:, :split]
             return result
-        if self.settings.transition == "slide":
+        if transition == "slide":
             width = current.shape[1]
             shift = int(round(width * alpha))
             result = previous.copy()
@@ -110,11 +138,11 @@ class MasterDirector:
             if shift:
                 result[:, width - shift :] = current[:, :shift]
             return result
-        if self.settings.transition == "zoom_cross":
+        if transition == "zoom_cross":
             outgoing = self._scale_center(previous, 1.0 + 0.18 * alpha)
             incoming = self._scale_center(current, 1.18 - 0.18 * alpha)
             return cv2.addWeighted(outgoing, 1.0 - alpha, incoming, alpha, 0)
-        if self.settings.transition == "blur_cross":
+        if transition == "blur_cross":
             sigma = max(0.01, 12.0 * math.sin(math.pi * alpha))
             outgoing = cv2.GaussianBlur(previous, (0, 0), sigmaX=sigma)
             incoming = cv2.GaussianBlur(current, (0, 0), sigmaX=sigma)
