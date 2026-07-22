@@ -15,6 +15,7 @@ import cv2
 
 from .geometry import camera_views, compose_frame, default_framing_rects, validate_vertices
 from .models import MasterEditSettings, RenderEvent, RenderRequest
+from .overlays import compose_overlays
 
 
 EventCallback = Callable[[RenderEvent], None]
@@ -277,7 +278,9 @@ class Renderer:
                     framing_rects,
                     output_size,
                 )
-                writers["master"].write(director.render(views, frame_index))
+                rendered = director.render(views, frame_index)
+                rendered = compose_overlays(rendered, request.master.overlays, frame_index, fps)
+                writers["master"].write(rendered)
                 frame_index += 1
                 if frame_count:
                     percent = int(frame_index * self.VIDEO_PROGRESS_WEIGHT / frame_count)

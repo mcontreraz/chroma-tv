@@ -17,6 +17,72 @@ RANDOM_TRANSITION_POOL_DEFAULT = (
     "crossfade", "fade_black", "wipe", "slide", "zoom_cross", "blur_cross"
 )
 
+OVERLAY_ANCHORS = ("TL", "TR", "BL", "BR", "C")
+
+
+@dataclass(frozen=True)
+class TextOverlay:
+    text: str = ""
+    anchor: str = "BL"
+    font_scale: float = 1.0
+    color: Tuple[int, int, int] = (255, 255, 255)
+    thickness: int = 2
+    start_seconds: float = 0.0
+    end_seconds: float = 0.0
+
+    def validate(self) -> None:
+        if not self.text.strip():
+            raise ValueError("El texto del overlay no puede estar vacío.")
+        if self.anchor not in OVERLAY_ANCHORS:
+            raise ValueError("Anclaje de texto no válido: %s" % self.anchor)
+        if self.font_scale <= 0:
+            raise ValueError("El tamaño de fuente debe ser positivo.")
+        if self.thickness < 1:
+            raise ValueError("El grosor debe ser al menos 1.")
+        if self.start_seconds < 0 or self.end_seconds < 0:
+            raise ValueError("Los tiempos no pueden ser negativos.")
+        if self.end_seconds > 0 and self.end_seconds < self.start_seconds:
+            raise ValueError("El fin del texto no puede ser anterior al inicio.")
+        if len(self.color) != 3 or not all(0 <= c <= 255 for c in self.color):
+            raise ValueError("El color debe ser (B, G, R) con valores 0-255.")
+
+
+@dataclass(frozen=True)
+class LogoOverlay:
+    path: str = ""
+    anchor: str = "BR"
+    scale_percent: float = 100.0
+    opacity: float = 1.0
+    padding: int = 10
+
+    def validate(self) -> None:
+        if not self.path.strip():
+            raise ValueError("La ruta del logo no puede estar vacía.")
+        if self.anchor not in OVERLAY_ANCHORS:
+            raise ValueError("Anclaje de logo no válido: %s" % self.anchor)
+        if self.scale_percent <= 0:
+            raise ValueError("La escala del logo debe ser positiva.")
+        if not 0.0 < self.opacity <= 1.0:
+            raise ValueError("La opacidad debe estar entre 0 y 1.")
+        if self.padding < 0:
+            raise ValueError("El padding no puede ser negativo.")
+
+
+@dataclass(frozen=True)
+class OverlaySettings:
+    text_items: Tuple[TextOverlay, ...] = ()
+    logo: Optional[LogoOverlay] = None
+
+    def validate(self) -> None:
+        for item in self.text_items:
+            item.validate()
+        if self.logo is not None:
+            self.logo.validate()
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.text_items and self.logo is None
+
 
 class BatchStatus(str, Enum):
     PENDING = "Pendiente"
@@ -51,6 +117,7 @@ class MasterEditSettings:
     framing_padding_percent: float = 35.0
     random_transitions: bool = False
     random_transition_pool: Tuple[str, ...] = RANDOM_TRANSITION_POOL_DEFAULT
+    overlays: OverlaySettings = field(default_factory=OverlaySettings)
 
     def validate(self) -> None:
         if self.mode not in ("sequential", "custom", "random"):
@@ -92,6 +159,7 @@ class MasterEditSettings:
                 raise ValueError(
                     "La duración de transición debe ser menor que cada toma."
                 )
+        self.overlays.validate()
 
 
 @dataclass(frozen=True)

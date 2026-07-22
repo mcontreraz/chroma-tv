@@ -37,13 +37,18 @@ from .models import (
     BatchStatus,
     CalibrationProfile,
     FramingRect,
+    LogoOverlay,
     MasterEditSettings,
+    OverlaySettings,
+    OVERLAY_ANCHORS,
     RenderEvent,
     RenderRequest,
+    TextOverlay,
     Vertices,
     freeze_vertices,
 )
 from .persistence import CalibrationStore, SettingsStore
+from .overlays import compose_overlays
 from .renderer import (
     MasterDirector,
     RenderCancelled,
@@ -154,6 +159,20 @@ class ChromaTVApp:
         self.framing_padding_var = tk.StringVar(
             value=str(settings.framing_padding_percent)
         )
+        self.overlay_text_items: List[TextOverlay] = list(settings.overlays.text_items)
+        self.overlay_logo_var = tk.StringVar(value=settings.overlays.logo.path if settings.overlays.logo else "")
+        self.overlay_logo_anchor_var = tk.StringVar(
+            value=settings.overlays.logo.anchor if settings.overlays.logo else "BR"
+        )
+        self.overlay_logo_scale_var = tk.StringVar(
+            value=str(settings.overlays.logo.scale_percent if settings.overlays.logo else 100)
+        )
+        self.overlay_logo_opacity_var = tk.StringVar(
+            value=str(int((settings.overlays.logo.opacity if settings.overlays.logo else 1.0) * 100))
+        )
+        self.overlay_logo_padding_var = tk.StringVar(
+            value=str(settings.overlays.logo.padding if settings.overlays.logo else 10)
+        )
 
         self.vertex_vars = [
             (tk.StringVar(value="0"), tk.StringVar(value="0")) for _ in range(4)
@@ -209,10 +228,13 @@ class ChromaTVApp:
         notebook.pack(fill="both", expand=True, pady=(10, 8))
         editor_tab = ttk.Frame(notebook, padding=6)
         batch_tab = ttk.Frame(notebook, padding=6)
+        overlays_tab = ttk.Frame(notebook, padding=6)
         notebook.add(editor_tab, text="Editor y render individual")
         notebook.add(batch_tab, text="Procesamiento por lote")
+        notebook.add(overlays_tab, text="Overlays")
         self._build_editor(editor_tab)
         self._build_batch(batch_tab)
+        self._build_overlays(overlays_tab)
 
         footer = ttk.Frame(outer)
         footer.pack(fill="x")
@@ -488,6 +510,157 @@ class ChromaTVApp:
             text="El lote usa el fondo, el perfil y las opciones de máster actuales.",
         ).pack(side="right")
 
+    def _build_overlays(self, parent) -> None:
+        text_frame = ttk.LabelFrame(parent, text="Textos (comentarios / títulos)", padding=8)
+        text_frame.pack(fill="both", expand=True, pady=(0, 6))
+        toolbar = ttk.Frame(text_frame)
+        toolbar.pack(fill="x", pady=(0, 4))
+        ttk.Button(toolbar, text="Agregar texto", command=self._overlay_add_text).pack(side="left")
+        ttk.Button(toolbar, text="Quitar seleccionado", command=self._overlay_remove_text).pack(side="left", padx=5)
+        cols = ("text", "anchor", "font", "start", "end")
+        self.overlay_tree = ttk.Treeview(text_frame, columns=cols, show="headings", height=6)
+        for name, label, width in (
+            ("text", "Texto", 300), ("anchor", "Anclaje", 70),
+            ("font", "Tamaño", 60), ("start", "Inicio (s)", 70), ("end", "Fin (s)", 70),
+        ):
+            self.overlay_tree.heading(name, text=label)
+            self.overlay_tree.column(name, width=width, anchor="w")
+        self.overlay_tree.pack(fill="both", expand=True)
+        self.overlay_tree.bind("<<TreeviewSelect>>", lambda _e: self._overlay_load_text_fields())
+
+        editor = ttk.Frame(text_frame)
+        editor.pack(fill="x", pady=(6, 0))
+        self.overlay_text_var = tk.StringVar()
+        self.overlay_anchor_var = tk.StringVar(value="BL")
+        self.overlay_font_var = tk.StringVar(value="1.0")
+        self.overlay_start_var = tk.StringVar(value="0")
+        self.overlay_end_var = tk.StringVar(value="0")
+        ttk.Label(editor, text="Texto:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(editor, textvariable=self.overlay_text_var, width=40).grid(row=0, column=1, columnspan=4, sticky="ew", padx=2)
+        ttk.Label(editor, text="Anclaje:").grid(row=1, column=0, sticky="w")
+        ttk.Combobox(editor, textvariable=self.overlay_anchor_var, values=OVERLAY_ANCHORS, state="readonly", width=5).grid(row=1, column=1, padx=2)
+        ttk.Label(editor, text="Tamaño:").grid(row=1, column=2, sticky="w")
+        ttk.Entry(editor, textvariable=self.overlay_font_var, width=6).grid(row=1, column=3, padx=2)
+        ttk.Label(editor, text="Inicio:").grid(row=2, column=0, sticky="w")
+        ttk.Entry(editor, textvariable=self.overlay_start_var, width=6).grid(row=2, column=1, padx=2)
+        ttk.Label(editor, text="Fin:").grid(row=2, column=2, sticky="w")
+        ttk.Entry(editor, textvariable=self.overlay_end_var, width=6).grid(row=2, column=3, padx=2)
+        ttk.Button(editor, text="Guardar ítem", command=self._overlay_save_text).grid(row=2, column=4, padx=5)
+        editor.columnconfigure(1, weight=1)
+
+        logo_frame = ttk.LabelFrame(parent, text="Logo / Suscripción", padding=8)
+        logo_frame.pack(fill="x")
+        ttk.Label(logo_frame, text="Archivo:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(logo_frame, textvariable=self.overlay_logo_var, state="readonly").grid(row=0, column=1, sticky="ew", padx=4)
+        ttk.Button(logo_frame, text="Examinar", command=self._overlay_browse_logo).grid(row=0, column=2)
+        ttk.Button(logo_frame, text="Quitar", command=self._overlay_remove_logo).grid(row=0, column=3, padx=4)
+        ttk.Label(logo_frame, text="Anclaje:").grid(row=1, column=0, sticky="w")
+        ttk.Combobox(logo_frame, textvariable=self.overlay_logo_anchor_var, values=OVERLAY_ANCHORS, state="readonly", width=5).grid(row=1, column=1, sticky="w")
+        ttk.Label(logo_frame, text="Escala %:").grid(row=1, column=2, sticky="w")
+        ttk.Entry(logo_frame, textvariable=self.overlay_logo_scale_var, width=6).grid(row=1, column=3)
+        ttk.Label(logo_frame, text="Opacidad %:").grid(row=2, column=0, sticky="w")
+        ttk.Entry(logo_frame, textvariable=self.overlay_logo_opacity_var, width=6).grid(row=2, column=1, sticky="w")
+        ttk.Label(logo_frame, text="Padding:").grid(row=2, column=2, sticky="w")
+        ttk.Entry(logo_frame, textvariable=self.overlay_logo_padding_var, width=6).grid(row=2, column=3)
+        logo_frame.columnconfigure(1, weight=1)
+        self._refresh_overlay_tree()
+
+    # ---------- overlays ----------
+
+    ANCHOR_LABELS = {
+        "TL": "Arriba-izq", "TR": "Arriba-der", "BL": "Abajo-izq",
+        "BR": "Abajo-der", "C": "Centro",
+    }
+
+    def _refresh_overlay_tree(self) -> None:
+        self.overlay_tree.delete(*self.overlay_tree.get_children())
+        for index, item in enumerate(self.overlay_text_items):
+            self.overlay_tree.insert(
+                "", "end", iid=str(index),
+                values=(item.text[:60], item.anchor, item.font_scale, item.start_seconds, item.end_seconds),
+            )
+
+    def _overlay_add_text(self) -> None:
+        self.overlay_text_items.append(TextOverlay(text="Nuevo texto"))
+        self._refresh_overlay_tree()
+        self.overlay_tree.selection_set(str(len(self.overlay_text_items) - 1))
+        self._overlay_load_text_fields()
+
+    def _overlay_remove_text(self) -> None:
+        selection = self.overlay_tree.selection()
+        if not selection:
+            return
+        index = int(selection[0])
+        if 0 <= index < len(self.overlay_text_items):
+            self.overlay_text_items.pop(index)
+        self._refresh_overlay_tree()
+
+    def _overlay_load_text_fields(self) -> None:
+        selection = self.overlay_tree.selection()
+        if not selection:
+            return
+        index = int(selection[0])
+        if 0 <= index < len(self.overlay_text_items):
+            item = self.overlay_text_items[index]
+            self.overlay_text_var.set(item.text)
+            self.overlay_anchor_var.set(item.anchor)
+            self.overlay_font_var.set(str(item.font_scale))
+            self.overlay_start_var.set(str(item.start_seconds))
+            self.overlay_end_var.set(str(item.end_seconds))
+
+    def _overlay_save_text(self) -> None:
+        selection = self.overlay_tree.selection()
+        if not selection:
+            return
+        index = int(selection[0])
+        if not (0 <= index < len(self.overlay_text_items)):
+            return
+        try:
+            updated = TextOverlay(
+                text=self.overlay_text_var.get(),
+                anchor=self.overlay_anchor_var.get(),
+                font_scale=float(self.overlay_font_var.get()),
+                start_seconds=float(self.overlay_start_var.get()),
+                end_seconds=float(self.overlay_end_var.get()),
+            )
+            updated.validate()
+        except ValueError as exc:
+            messagebox.showerror("Overlay", str(exc))
+            return
+        self.overlay_text_items[index] = updated
+        self._refresh_overlay_tree()
+
+    def _overlay_browse_logo(self) -> None:
+        path = filedialog.askopenfilename(
+            title="Seleccionar logo",
+            filetypes=[("Imágenes", "*.png *.jpg *.jpeg *.bmp"), ("Todos", "*.*")],
+        )
+        if path:
+            self.overlay_logo_var.set(path)
+
+    def _overlay_remove_logo(self) -> None:
+        self.overlay_logo_var.set("")
+
+    def _overlay_settings(self) -> OverlaySettings:
+        logo = None
+        if self.overlay_logo_var.get().strip():
+            try:
+                opacity = float(self.overlay_logo_opacity_var.get()) / 100.0
+                logo = LogoOverlay(
+                    path=self.overlay_logo_var.get(),
+                    anchor=self.overlay_logo_anchor_var.get(),
+                    scale_percent=float(self.overlay_logo_scale_var.get()),
+                    opacity=opacity,
+                    padding=int(self.overlay_logo_padding_var.get()),
+                )
+                logo.validate()
+            except ValueError:
+                logo = None
+        return OverlaySettings(
+            text_items=tuple(self.overlay_text_items),
+            logo=logo,
+        )
+
     # ---------- files and preview ----------
 
     def _browse_background(self) -> None:
@@ -674,6 +847,7 @@ class ChromaTVApp:
                             self._output_size_for(self.background.shape[1], self.background.shape[0]),
                         )
                         image = director.render(views, frame_index)
+                        image = compose_overlays(image, settings.overlays, frame_index, fps)
                         camera = director.camera_for_frame(frame_index) + 1
                         self._queue_preview_item(
                             (generation, "frame", image, frame_index, fps, camera)
@@ -1391,6 +1565,7 @@ class ChromaTVApp:
                 framing_padding_percent=float(self.framing_padding_var.get()),
                 random_transitions=self.random_transitions_var.get(),
                 random_transition_pool=self._random_transition_pool(),
+                overlays=self._overlay_settings(),
             )
             settings.validate()
             if self.vertices is not None and settings.mode == "custom" and any(
