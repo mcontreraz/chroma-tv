@@ -45,7 +45,8 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 
 ### Master construction
 
-- Every job publishes only `master.mp4`.
+- Every job publishes exactly one directed master named from the sanitized
+  source-video stem (`<video-name>.mp4`).
 - Projection and camera framing are separate concepts: the editable quadrilateral
   controls where video appears inside a screen, while the cyan rectangle controls
   what portion of the photograph becomes that screen's master shot.
@@ -58,6 +59,9 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - `MasterDirector` is shared by preview and render. It supports sequential,
   custom and deterministic random selection; progressive zoom; cut, crossfade,
   fade-to-black, wipe, slide, zoom-cross and blur-cross transitions.
+- The freely positioned and stretched marquee accepts only alpha-channel PNGs.
+  Its normalized rectangle is composited after `MasterDirector`, so camera
+  selection, transitions and progressive zoom never transform it.
 - Each screen has an independent, **editable** framing rectangle (the cyan
   guide). The editor exposes drag handles on the corners and body of the active
   screen's rectangle; corner dragging resizes while locking the output aspect
@@ -86,9 +90,11 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - FFmpeg maps optional source audio and encodes it to AAC.
 - Temporary outputs are moved into place only after success; previous outputs are
   backed up and restored if publication fails.
-- `config_vertices.json` stores profiles (vertices and per-screen framing
-  rectangles). `app_settings.json` stores master and layering preferences. Both
-  are local, versioned and atomically replaced.
+- `config_vertices.json` stores profiles (absolute background path, vertices,
+  per-screen framing rectangles, and text/subscription, logo and marquee overlays).
+  Source-video and output paths remain outside profiles. `app_settings.json`
+  stores the latest master preferences. Both are local, versioned and atomically
+  replaced.
 
 ## Consequences
 

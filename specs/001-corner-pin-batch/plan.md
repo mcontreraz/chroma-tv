@@ -16,7 +16,8 @@ atómico; el batch reutiliza exactamente la misma solicitud por cada fuente.
 
 **Primary Dependencies**: tkinter/ttk, OpenCV 4.8+, NumPy 1.24+, FFmpeg/ffprobe
 
-**Storage**: `config_vertices.json` y `app_settings.json`
+**Storage**: `config_vertices.json` para ruta de fondo, geometría y overlays de
+perfil; `app_settings.json` para las últimas preferencias del máster
 
 **Testing**: `unittest`, videos/imágenes sintéticos, `ffprobe`
 
@@ -28,7 +29,8 @@ atómico; el batch reutiliza exactamente la misma solicitud por cada fuente.
 ejemplo; memoria acotada a un frame compuesto y sus cuatro cuadrantes
 
 **Constraints**: UI nunca bloqueada por render, un worker a la vez, procesamiento
-offline, compatibilidad Python 3.8, salida transaccional
+offline, compatibilidad Python 3.8, salida transaccional; marquee limitado a PNG
+con alfa y compuesto en coordenadas normalizadas después del zoom
 
 **Scale/Scope**: 1–12 superficies, hasta 20 videos por lote verificado
 

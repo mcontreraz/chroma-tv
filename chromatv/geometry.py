@@ -425,16 +425,15 @@ def camera_views(
     out_width, out_height = output_size
     if out_width < 2 or out_height < 2:
         raise ValueError("La resolución de salida es demasiado pequeña.")
-    if out_width > width or out_height > height:
-        raise ValueError("La vista no puede superar el tamaño del fondo.")
     views = []
+    interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LINEAR
     for x0, y0, x1, y1 in rects:
         ix0 = max(0, int(round(x0)))
         iy0 = max(0, int(round(y0)))
         ix1 = min(width, max(ix0 + 2, int(round(x1))))
         iy1 = min(height, max(iy0 + 2, int(round(y1))))
         crop = frame[iy0:iy1, ix0:ix1]
-        views.append(cv2.resize(crop, (out_width, out_height), interpolation=cv2.INTER_AREA))
+        views.append(cv2.resize(crop, (out_width, out_height), interpolation=interpolation))
     return tuple(views)
 
 
@@ -449,18 +448,17 @@ def centered_screen_views(
     out_width, out_height = output_size or (width // 2, height // 2)
     if out_width < 2 or out_height < 2:
         raise ValueError("La resolución de salida es demasiado pequeña.")
-    if out_width > width or out_height > height:
-        raise ValueError("La vista centrada no puede superar el tamaño del fondo.")
     rectangles = screen_view_rects(
         (width, height),
         vertices,
         out_width / float(out_height),
         padding_percent,
     )
+    interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LINEAR
     views = []
     for x0, y0, x1, y1 in rectangles:
         crop = frame[y0:y1, x0:x1]
-        views.append(cv2.resize(crop, (out_width, out_height), interpolation=cv2.INTER_AREA))
+        views.append(cv2.resize(crop, (out_width, out_height), interpolation=interpolation))
     return tuple(views)
 
 

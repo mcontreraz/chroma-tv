@@ -6,9 +6,16 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from chromatv.models import LogoOverlay, OverlaySettings, TextOverlay
+from chromatv.models import (
+    LogoOverlay,
+    MarqueeOverlay,
+    MasterEditSettings,
+    OverlaySettings,
+    TextOverlay,
+)
 from chromatv.overlays import compose_overlays
 from chromatv.persistence import SettingsStore
+from chromatv.renderer import MasterDirector
 
 
 class OverlayTests(unittest.TestCase):
@@ -55,6 +62,82 @@ class OverlayTests(unittest.TestCase):
             self.assertFalse(np.array_equal(result, frame))
             self.assertGreater(int(result[:, :, 1].sum()), 0)
 
+    def test_alpha_logo_larger_than_frame_is_clipped_on_all_sides(self):
+        with tempfile.TemporaryDirectory() as directory:
+            logo_path = os.path.join(directory, "large-logo.png")
+            logo_img = np.zeros((849, 907, 4), dtype=np.uint8)
+            logo_img[:, :, 2] = 255
+            logo_img[:, :, 3] = 128
+            cv2.imwrite(logo_path, logo_img)
+            overlay = LogoOverlay(
+                path=logo_path,
+                anchor="BR",
+                opacity=1.0,
+                padding=0,
+                scale_percent=100,
+            )
+            settings = OverlaySettings(logo=overlay)
+            frame = np.zeros((81, 907, 3), dtype=np.uint8)
+
+            result = compose_overlays(frame.copy(), settings, frame_index=0, fps=30.0)
+
+            self.assertEqual(result.shape, frame.shape)
+            self.assertTrue(np.all(result[:, :, 2] == 128))
+
+    def test_transparent_png_marquee_is_freely_stretched_and_positioned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "marquee.png")
+            image = np.zeros((10, 20, 4), dtype=np.uint8)
+            image[:, :, 1] = 255
+            image[:, :, 3] = 255
+            cv2.imwrite(path, image)
+            settings = OverlaySettings(
+                marquee=MarqueeOverlay(path=path, x=0.25, y=0.2, width=0.5, height=0.6)
+            )
+            frame = np.zeros((100, 200, 3), dtype=np.uint8)
+
+            result = compose_overlays(frame, settings, frame_index=0, fps=30.0)
+
+            self.assertTrue(np.all(result[20:80, 50:150, 1] == 255))
+            self.assertEqual(int(result[:20].sum()), 0)
+            self.assertEqual(int(result[:, :50].sum()), 0)
+
+    def test_marquee_rejects_non_png_and_png_without_alpha(self):
+        with self.assertRaises(ValueError):
+            MarqueeOverlay(path="marquee.jpg").validate()
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "opaque.png")
+            cv2.imwrite(path, np.zeros((10, 10, 3), dtype=np.uint8))
+            settings = OverlaySettings(marquee=MarqueeOverlay(path=path))
+            with self.assertRaisesRegex(ValueError, "canal alfa"):
+                compose_overlays(
+                    np.zeros((20, 20, 3), dtype=np.uint8), settings, frame_index=0, fps=30.0
+                )
+
+    def test_marquee_position_is_fixed_when_director_zoom_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "marquee.png")
+            image = np.zeros((8, 8, 4), dtype=np.uint8)
+            image[:, :, 2] = 255
+            image[:, :, 3] = 255
+            cv2.imwrite(path, image)
+            overlay = OverlaySettings(
+                marquee=MarqueeOverlay(path=path, x=0.1, y=0.2, width=0.3, height=0.25)
+            )
+            settings = MasterEditSettings(
+                interval_seconds=10.0, zoom_enabled=True, zoom_percent=20.0
+            )
+            director = MasterDirector(settings, fps=30.0, screen_count=1)
+            gradient = np.indices((100, 200))[1].astype(np.uint8)
+            view = np.dstack((gradient, gradient, gradient))
+
+            early = compose_overlays(director.render([view], 0), overlay, 0, 30.0)
+            late = compose_overlays(director.render([view], 240), overlay, 240, 30.0)
+
+            np.testing.assert_array_equal(early[20:45, 20:80], late[20:45, 20:80])
+            self.assertTrue(np.all(early[20:45, 20:80, 2] == 255))
+            self.assertFalse(np.array_equal(early[50:, 80:], late[50:, 80:]))
+
     def test_text_validation_rejects_bad_anchor(self):
         with self.assertRaises(ValueError):
             TextOverlay(anchor="XX").validate()
@@ -71,6 +154,9 @@ class OverlayTests(unittest.TestCase):
                 overlays=OverlaySettings(
                     text_items=(TextOverlay(text="Hola", anchor="BR", font_scale=1.5),),
                     logo=LogoOverlay(path="/tmp/logo.png", scale_percent=75.0, opacity=0.8),
+                    marquee=MarqueeOverlay(
+                        path="/tmp/marquee.png", x=0.1, y=0.2, width=0.7, height=0.6
+                    ),
                 ),
             )
             store.save(settings)
@@ -83,6 +169,8 @@ class OverlayTests(unittest.TestCase):
             self.assertEqual(loaded.overlays.logo.path, "/tmp/logo.png")
             self.assertAlmostEqual(loaded.overlays.logo.opacity, 0.8)
             self.assertAlmostEqual(loaded.overlays.logo.scale_percent, 75.0)
+            self.assertEqual(loaded.overlays.marquee.path, "/tmp/marquee.png")
+            self.assertAlmostEqual(loaded.overlays.marquee.width, 0.7)
 
     def test_v5_settings_load_with_empty_overlays_default(self):
         import json as _json

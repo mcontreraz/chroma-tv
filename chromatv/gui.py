@@ -38,6 +38,7 @@ from .models import (
     CalibrationProfile,
     FramingRect,
     LogoOverlay,
+    MarqueeOverlay,
     MasterEditSettings,
     OverlaySettings,
     OVERLAY_ANCHORS,
@@ -48,12 +49,13 @@ from .models import (
     freeze_vertices,
 )
 from .persistence import CalibrationStore, SettingsStore
-from .overlays import compose_overlays
+from .overlays import compose_marquee, compose_overlays
 from .renderer import (
     MasterDirector,
     RenderCancelled,
     Renderer,
     allocate_batch_destinations,
+    output_filename,
     video_frame_count,
 )
 
@@ -149,6 +151,7 @@ class ChromaTVApp:
         self.drag_vertices: Optional[Vertices] = None
         self.drag_rect_corner = -1
         self.drag_rect_start: Optional[FramingRect] = None
+        self.drag_marquee_start: Optional[MarqueeOverlay] = None
         self.framing_rect_hit = 10
         self.edit_mode = "vertices"
         self.batch_items: List[BatchItem] = []
@@ -190,6 +193,8 @@ class ChromaTVApp:
         self.framing_padding_var = tk.StringVar(
             value=str(settings.framing_padding_percent)
         )
+        self.output_width_var = tk.StringVar(value=str(settings.output_size[0]))
+        self.output_height_var = tk.StringVar(value=str(settings.output_size[1]))
         self.overlay_text_items: List[TextOverlay] = list(settings.overlays.text_items)
         self.overlay_logo_var = tk.StringVar(value=settings.overlays.logo.path if settings.overlays.logo else "")
         self.overlay_logo_anchor_var = tk.StringVar(
@@ -204,6 +209,12 @@ class ChromaTVApp:
         self.overlay_logo_padding_var = tk.StringVar(
             value=str(settings.overlays.logo.padding if settings.overlays.logo else 10)
         )
+        marquee = settings.overlays.marquee
+        self.overlay_marquee_var = tk.StringVar(value=marquee.path if marquee else "")
+        self.overlay_marquee_x_var = tk.StringVar(value=str((marquee.x if marquee else 0.05) * 100))
+        self.overlay_marquee_y_var = tk.StringVar(value=str((marquee.y if marquee else 0.05) * 100))
+        self.overlay_marquee_w_var = tk.StringVar(value=str((marquee.width if marquee else 0.9) * 100))
+        self.overlay_marquee_h_var = tk.StringVar(value=str((marquee.height if marquee else 0.9) * 100))
 
         self.vertex_vars = [
             (tk.StringVar(value="0"), tk.StringVar(value="0")) for _ in range(4)
@@ -257,7 +268,9 @@ class ChromaTVApp:
 
         notebook = ttk.Notebook(outer)
         notebook.pack(fill="both", expand=True, pady=(10, 8))
+        self.notebook = notebook
         editor_tab = ttk.Frame(notebook, padding=6)
+        self.editor_tab = editor_tab
         batch_tab = ttk.Frame(notebook, padding=6)
         overlays_tab = ttk.Frame(notebook, padding=6)
         notebook.add(editor_tab, text="Editor y render individual")
@@ -331,6 +344,8 @@ class ChromaTVApp:
         self.canvas.bind("<Key-V>", lambda _event: self._set_edit_mode("vertices"))
         self.canvas.bind("<Key-f>", lambda _event: self._set_edit_mode("framing"))
         self.canvas.bind("<Key-F>", lambda _event: self._set_edit_mode("framing"))
+        self.canvas.bind("<Key-m>", lambda _event: self._set_edit_mode("marquee"))
+        self.canvas.bind("<Key-M>", lambda _event: self._set_edit_mode("marquee"))
         self.canvas.bind("<FocusIn>", lambda _event: self._refresh_preview())
         self.canvas.bind("<ButtonPress-1>", self._canvas_focus, add="+")
 
@@ -456,6 +471,20 @@ class ChromaTVApp:
         framing_entry.grid(row=10, column=1, sticky="ew", pady=2)
         framing_entry.bind("<Return>", lambda _event: self._refresh_preview())
         framing_entry.bind("<FocusOut>", lambda _event: self._refresh_preview())
+        ttk.Label(master, text="Resolución salida:").grid(
+            row=11, column=0, sticky="w", pady=2
+        )
+        output_size_frame = ttk.Frame(master)
+        output_size_frame.grid(row=11, column=1, sticky="ew", pady=2)
+        output_width_entry = ttk.Entry(output_size_frame, textvariable=self.output_width_var, width=7)
+        output_width_entry.pack(side="left", fill="x", expand=True)
+        ttk.Label(output_size_frame, text="x").pack(side="left", padx=(4, 4))
+        output_height_entry = ttk.Entry(output_size_frame, textvariable=self.output_height_var, width=7)
+        output_height_entry.pack(side="left", fill="x", expand=True)
+        output_width_entry.bind("<Return>", lambda _event: self._apply_output_size())
+        output_width_entry.bind("<FocusOut>", lambda _event: self._apply_output_size())
+        output_height_entry.bind("<Return>", lambda _event: self._apply_output_size())
+        output_height_entry.bind("<FocusOut>", lambda _event: self._apply_output_size())
         master.columnconfigure(1, weight=1)
 
         preview_actions = ttk.Frame(master)
@@ -472,7 +501,9 @@ class ChromaTVApp:
 
         actions = ttk.Frame(control_frame)
         actions.pack(fill="x")
-        render = ttk.Button(actions, text="Generar master.mp4", command=self._start_individual)
+        render = ttk.Button(
+            actions, text="Generar con nombre del video", command=self._start_individual
+        )
         render.pack(side="left", fill="x", expand=True)
         self.individual_cancel = ttk.Button(
             actions, text="Cancelar", command=self._cancel_individual, state="disabled"
@@ -594,6 +625,36 @@ class ChromaTVApp:
         ttk.Label(logo_frame, text="Padding:").grid(row=2, column=2, sticky="w")
         ttk.Entry(logo_frame, textvariable=self.overlay_logo_padding_var, width=6).grid(row=2, column=3)
         logo_frame.columnconfigure(1, weight=1)
+
+        marquee_frame = ttk.LabelFrame(parent, text="Marquee PNG transparente", padding=8)
+        marquee_frame.pack(fill="x", pady=(6, 0))
+        ttk.Label(marquee_frame, text="Archivo:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(
+            marquee_frame, textvariable=self.overlay_marquee_var, state="readonly"
+        ).grid(row=0, column=1, columnspan=3, sticky="ew", padx=4)
+        ttk.Button(
+            marquee_frame, text="Examinar PNG", command=self._overlay_browse_marquee
+        ).grid(row=0, column=4)
+        ttk.Button(
+            marquee_frame, text="Quitar", command=self._overlay_remove_marquee
+        ).grid(row=0, column=5, padx=(4, 0))
+        for column, (label, variable) in enumerate((
+            ("X %", self.overlay_marquee_x_var),
+            ("Y %", self.overlay_marquee_y_var),
+            ("Ancho %", self.overlay_marquee_w_var),
+            ("Alto %", self.overlay_marquee_h_var),
+        )):
+            ttk.Label(marquee_frame, text=label + ":").grid(row=1, column=column, sticky="w")
+            ttk.Entry(marquee_frame, textvariable=variable, width=8).grid(
+                row=2, column=column, sticky="ew", padx=(0, 4)
+            )
+        ttk.Button(
+            marquee_frame, text="Aplicar", command=self._overlay_apply_marquee
+        ).grid(row=2, column=4, sticky="ew")
+        ttk.Button(
+            marquee_frame, text="Editar sobre imagen [M]", command=self._edit_marquee_on_canvas
+        ).grid(row=2, column=5, sticky="ew", padx=(4, 0))
+        marquee_frame.columnconfigure(1, weight=1)
         self._refresh_overlay_tree()
 
     # ---------- overlays ----------
@@ -672,6 +733,74 @@ class ChromaTVApp:
     def _overlay_remove_logo(self) -> None:
         self.overlay_logo_var.set("")
 
+    def _marquee_from_fields(self) -> Optional[MarqueeOverlay]:
+        path = self.overlay_marquee_var.get().strip()
+        if not path:
+            return None
+        marquee = MarqueeOverlay(
+            path=path,
+            x=float(self.overlay_marquee_x_var.get()) / 100.0,
+            y=float(self.overlay_marquee_y_var.get()) / 100.0,
+            width=float(self.overlay_marquee_w_var.get()) / 100.0,
+            height=float(self.overlay_marquee_h_var.get()) / 100.0,
+        )
+        marquee.validate()
+        return marquee
+
+    def _set_marquee_fields(self, marquee: Optional[MarqueeOverlay]) -> None:
+        self.overlay_marquee_var.set(marquee.path if marquee else "")
+        self.overlay_marquee_x_var.set("%.2f" % ((marquee.x if marquee else 0.05) * 100))
+        self.overlay_marquee_y_var.set("%.2f" % ((marquee.y if marquee else 0.05) * 100))
+        self.overlay_marquee_w_var.set("%.2f" % ((marquee.width if marquee else 0.9) * 100))
+        self.overlay_marquee_h_var.set("%.2f" % ((marquee.height if marquee else 0.9) * 100))
+
+    def _overlay_browse_marquee(self) -> None:
+        path = filedialog.askopenfilename(
+            title="Seleccionar marquee PNG transparente",
+            filetypes=[("PNG transparente", "*.png")],
+        )
+        if not path:
+            return
+        image = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+        if image is None or image.ndim != 3 or image.shape[2] != 4:
+            messagebox.showerror(
+                "Marquee inválido", "Solo se acepta un PNG con canal alfa/transparencia."
+            )
+            return
+        self.overlay_marquee_var.set(path)
+        self._overlay_apply_marquee()
+
+    def _overlay_apply_marquee(self) -> None:
+        try:
+            marquee = self._marquee_from_fields()
+            if marquee is None:
+                raise ValueError("Selecciona un PNG transparente para el marquee.")
+            image = cv2.imread(marquee.path, cv2.IMREAD_UNCHANGED)
+            if image is None or image.ndim != 3 or image.shape[2] != 4:
+                raise ValueError("Solo se acepta un PNG con canal alfa/transparencia.")
+        except ValueError as exc:
+            messagebox.showerror("Marquee inválido", str(exc))
+            return
+        self._set_marquee_fields(marquee)
+        self._mark_dirty()
+        self._refresh_preview()
+
+    def _overlay_remove_marquee(self) -> None:
+        self._set_marquee_fields(None)
+        self._mark_dirty()
+        self._refresh_preview()
+
+    def _edit_marquee_on_canvas(self) -> None:
+        try:
+            if self._marquee_from_fields() is None:
+                raise ValueError("Selecciona primero un PNG transparente.")
+        except ValueError as exc:
+            messagebox.showerror("Marquee", str(exc))
+            return
+        self.notebook.select(self.editor_tab)
+        self._set_edit_mode("marquee")
+        self.canvas.focus_set()
+
     def _overlay_settings(self) -> OverlaySettings:
         logo = None
         if self.overlay_logo_var.get().strip():
@@ -690,7 +819,19 @@ class ChromaTVApp:
         return OverlaySettings(
             text_items=tuple(self.overlay_text_items),
             logo=logo,
+            marquee=self._marquee_from_fields(),
         )
+
+    def _apply_overlay_settings(self, overlays: OverlaySettings) -> None:
+        self.overlay_text_items = list(overlays.text_items)
+        logo = overlays.logo
+        self.overlay_logo_var.set(logo.path if logo else "")
+        self.overlay_logo_anchor_var.set(logo.anchor if logo else "BR")
+        self.overlay_logo_scale_var.set(str(logo.scale_percent if logo else 100))
+        self.overlay_logo_opacity_var.set(str(int((logo.opacity if logo else 1.0) * 100)))
+        self.overlay_logo_padding_var.set(str(logo.padding if logo else 10))
+        self._set_marquee_fields(overlays.marquee)
+        self._refresh_overlay_tree()
 
     # ---------- files and preview ----------
 
@@ -875,7 +1016,7 @@ class ChromaTVApp:
                         views = camera_views(
                             composed,
                             framing_rects,
-                            self._output_size_for(self.background.shape[1], self.background.shape[0]),
+                            settings.output_size,
                         )
                         image = director.render(views, frame_index)
                         image = compose_overlays(image, settings.overlays, frame_index, fps)
@@ -994,6 +1135,13 @@ class ChromaTVApp:
                 )
             except ValueError:
                 image = self.background
+        if not master_mode:
+            try:
+                marquee = self._marquee_from_fields()
+                if marquee is not None:
+                    image = compose_marquee(image.copy(), marquee)
+            except ValueError:
+                pass
         canvas_w = max(2, self.canvas.winfo_width())
         canvas_h = max(2, self.canvas.winfo_height())
         image_h, image_w = image.shape[:2]
@@ -1014,6 +1162,25 @@ class ChromaTVApp:
         framing_rectangles = self.framing_rects or ()
         framing_active = self.edit_mode == "framing"
         vertices_active = self.edit_mode == "vertices"
+        marquee_active = self.edit_mode == "marquee"
+        if marquee_active:
+            try:
+                marquee = self._marquee_from_fields()
+            except ValueError:
+                marquee = None
+            if marquee is not None:
+                x0 = offset_x + marquee.x * image_w * scale
+                y0 = offset_y + marquee.y * image_h * scale
+                x1 = offset_x + (marquee.x + marquee.width) * image_w * scale
+                y1 = offset_y + (marquee.y + marquee.height) * image_h * scale
+                self.canvas.create_rectangle(
+                    x0, y0, x1, y1, outline="#ffbf2f", width=3, dash=(8, 4)
+                )
+                for cx, cy in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                    self.canvas.create_rectangle(
+                        cx - 7, cy - 7, cx + 7, cy + 7,
+                        fill="#ffbf2f", outline="white", width=2,
+                    )
         for index, rect in enumerate(framing_rectangles):
             x0, y0, x1, y1 = normalize_rect(rect)
             if framing_active and index == active:
@@ -1092,8 +1259,12 @@ class ChromaTVApp:
                 )
                 if vertices_active and index == active:
                     self.canvas.create_text(cx + 10, cy - 10, text=POINT_NAMES[point_index], fill="white")
-        mode_label = "MODO: VÉRTICES [V]" if vertices_active else "MODO: ENCUADRE [F]"
-        mode_color = "#35e06f" if vertices_active else "#28d7ff"
+        if vertices_active:
+            mode_label, mode_color = "MODO: VÉRTICES [V]", "#35e06f"
+        elif framing_active:
+            mode_label, mode_color = "MODO: ENCUADRE [F]", "#28d7ff"
+        else:
+            mode_label, mode_color = "MODO: MARQUEE [M]", "#ffbf2f"
         self.canvas.create_text(
             offset_x + 10,
             offset_y + 10,
@@ -1102,7 +1273,7 @@ class ChromaTVApp:
             anchor="nw",
             font=("TkDefaultFont", 13, "bold"),
         )
-        hint = "[V] vértices   [F] encuadre"
+        hint = "[V] vértices   [F] encuadre   [M] marquee"
         self.canvas.create_text(
             offset_x + 12,
             offset_y + 32,
@@ -1122,7 +1293,7 @@ class ChromaTVApp:
     def _set_edit_mode(self, mode: str) -> None:
         if self.busy_mode or self.master_preview_image is not None:
             return
-        if mode not in ("vertices", "framing"):
+        if mode not in ("vertices", "framing", "marquee"):
             return
         if self.edit_mode == mode:
             return
@@ -1130,6 +1301,10 @@ class ChromaTVApp:
         self._refresh_preview()
         if mode == "framing":
             self.status_var.set("Modo encuadre (cyan). Presiona V para editar vértices verdes.")
+        elif mode == "marquee":
+            self.status_var.set(
+                "Modo marquee (amarillo). Arrastra el cuerpo o cualquiera de sus esquinas."
+            )
         else:
             self.status_var.set("Modo vértices (verde TL/TR/BR/BL). Presiona F para encuadrar.")
 
@@ -1140,6 +1315,34 @@ class ChromaTVApp:
         active = self.screen_var.get() - 1
         scale = self.canvas_transform[0]
         size = (self.background.shape[1], self.background.shape[0]) if self.background is not None else (0, 0)
+        if self.edit_mode == "marquee":
+            try:
+                marquee = self._marquee_from_fields()
+            except ValueError:
+                return
+            if marquee is None:
+                return
+            rect = (
+                marquee.x * size[0], marquee.y * size[1],
+                (marquee.x + marquee.width) * size[0],
+                (marquee.y + marquee.height) * size[1],
+            )
+            corners = ((rect[0], rect[1]), (rect[2], rect[1]), (rect[2], rect[3]), (rect[0], rect[3]))
+            hits = [
+                np.linalg.norm(np.asarray(corner) - np.asarray(image_point)) * scale
+                for corner in corners
+            ]
+            nearest = int(np.argmin(hits))
+            if hits[nearest] <= 14:
+                self.drag_mode = "marquee_corner"
+                self.drag_rect_corner = nearest
+            elif _point_in_rect(image_point, rect):
+                self.drag_mode = "marquee_body"
+            else:
+                return
+            self.drag_marquee_start = marquee
+            self.drag_start = image_point
+            return
         if self.edit_mode == "framing" and self.framing_rects and active < len(self.framing_rects):
             rect = normalize_rect(self.framing_rects[active])
             x0, y0, x1, y1 = rect
@@ -1204,6 +1407,35 @@ class ChromaTVApp:
         point = self._canvas_to_image(event.x, event.y)
         size = (self.background.shape[1], self.background.shape[0])
         aspect = size[0] / float(size[1])
+        if self.drag_mode in ("marquee_corner", "marquee_body"):
+            marquee = self.drag_marquee_start
+            if marquee is None:
+                return
+            min_size = 0.01
+            if self.drag_mode == "marquee_body":
+                dx = (point[0] - self.drag_start[0]) / size[0]
+                dy = (point[1] - self.drag_start[1]) / size[1]
+                x = min(max(0.0, marquee.x + dx), 1.0 - marquee.width)
+                y = min(max(0.0, marquee.y + dy), 1.0 - marquee.height)
+                updated = replace(marquee, x=x, y=y)
+            else:
+                px = min(1.0, max(0.0, point[0] / size[0]))
+                py = min(1.0, max(0.0, point[1] / size[1]))
+                x0, y0 = marquee.x, marquee.y
+                x1, y1 = marquee.x + marquee.width, marquee.y + marquee.height
+                if self.drag_rect_corner == 0:
+                    x0, y0 = min(px, x1 - min_size), min(py, y1 - min_size)
+                elif self.drag_rect_corner == 1:
+                    x1, y0 = max(px, x0 + min_size), min(py, y1 - min_size)
+                elif self.drag_rect_corner == 2:
+                    x1, y1 = max(px, x0 + min_size), max(py, y0 + min_size)
+                else:
+                    x0, y1 = min(px, x1 - min_size), max(py, y0 + min_size)
+                updated = replace(marquee, x=x0, y=y0, width=x1 - x0, height=y1 - y0)
+            self._set_marquee_fields(updated)
+            self._mark_dirty()
+            self._refresh_preview()
+            return
         if self.drag_mode in ("framing_corner", "framing_body", "framing_bottom"):
             if self.drag_rect_start is None or self.framing_rects is None:
                 return
@@ -1260,6 +1492,7 @@ class ChromaTVApp:
         self.drag_vertices = None
         self.drag_rect_corner = -1
         self.drag_rect_start = None
+        self.drag_marquee_start = None
 
     # ---------- geometry controls ----------
 
@@ -1336,13 +1569,18 @@ class ChromaTVApp:
             raise ValueError("Primero carga un fondo.")
         return self.background.shape[1], self.background.shape[0]
 
-    @staticmethod
-    def _output_size_for(image_w: int, image_h: int) -> Tuple[int, int]:
-        return image_w // 2, image_h // 2
+    def _output_size(self) -> Tuple[int, int]:
+        try:
+            width = max(2, int(self.output_width_var.get()))
+            height = max(2, int(self.output_height_var.get()))
+        except (ValueError, tk.TclError):
+            width, height = MasterEditSettings().output_size
+        return width - width % 2, height - height % 2
 
     def _derive_default_rects(self) -> Tuple[FramingRect, ...]:
         width, height = self._background_size()
-        aspect = width / float(height)
+        out_w, out_h = self._output_size()
+        aspect = out_w / float(out_h)
         try:
             padding = float(self.framing_padding_var.get())
         except (tk.TclError, ValueError):
@@ -1351,7 +1589,8 @@ class ChromaTVApp:
 
     def _normalize_framing_rects(self, rects: Sequence[Sequence[float]]) -> Tuple[FramingRect, ...]:
         width, height = self._background_size()
-        aspect = width / float(height)
+        out_w, out_h = self._output_size()
+        aspect = out_w / float(out_h)
         return validate_framing_rects(rects, (width, height), aspect, len(self.vertices))
 
     def _init_framing_rects(self) -> None:
@@ -1451,19 +1690,44 @@ class ChromaTVApp:
         if profile is None:
             messagebox.showinfo("Perfil", "Selecciona un perfil guardado.")
             return
-        if self.background is None:
-            messagebox.showinfo("Perfil", "Carga primero el fondo asociado.")
+        if profile.background_path:
+            background = cv2.imread(profile.background_path, cv2.IMREAD_COLOR)
+            if background is None:
+                messagebox.showerror(
+                    "Fondo no disponible",
+                    "No se pudo cargar el fondo guardado en el perfil:\n%s"
+                    % profile.background_path,
+                )
+                return
+            height = background.shape[0] - background.shape[0] % 2
+            width = background.shape[1] - background.shape[1] % 2
+            loaded_background = background[:height, :width]
+        elif self.background is None:
+            messagebox.showinfo(
+                "Perfil antiguo", "Este perfil no tiene una ruta de fondo. Carga el fondo asociado."
+            )
             return
-        if profile.background_size != self._background_size():
+        else:
+            loaded_background = self.background
+        loaded_size = (loaded_background.shape[1], loaded_background.shape[0])
+        if profile.background_size != loaded_size:
             messagebox.showerror(
                 "Perfil incompatible",
                 "El perfil usa un fondo de %dx%d y el fondo actual es %dx%d."
-                % (profile.background_size + self._background_size()),
+                % (profile.background_size + loaded_size),
             )
             return
+        if profile.background_path:
+            self.background = loaded_background
+            self.background_var.set(profile.background_path)
         self.active_profile_id = profile.id
         self.vertices = profile.vertices
-        self.framing_rects = profile.framing_rects
+        try:
+            self._normalize_framing_rects(profile.framing_rects)
+            self.framing_rects = profile.framing_rects
+        except ValueError:
+            self._init_framing_rects()
+        self._apply_overlay_settings(profile.overlays)
         self.screen_count_var.set(len(profile.vertices))
         self._update_screen_controls(reset_sequence=True)
         self.dirty = False
@@ -1478,16 +1742,20 @@ class ChromaTVApp:
         active = self._active_profile()
         if active is None:
             return self._save_profile_as()
-        updated = CalibrationProfile(
-            id=active.id,
-            name=active.name,
-            background_name=Path(self.background_var.get()).name,
-            background_size=self._background_size(),
-            vertices=freeze_vertices(validate_vertices(self.vertices, self._background_size())),
-            framing_rects=self._normalize_framing_rects(self.framing_rects or ()),
-        )
-        self.profiles = [updated if profile.id == active.id else profile for profile in self.profiles]
         try:
+            updated = CalibrationProfile(
+                id=active.id,
+                name=active.name,
+                background_name=Path(self.background_var.get()).name,
+                background_size=self._background_size(),
+                vertices=freeze_vertices(validate_vertices(self.vertices, self._background_size())),
+                framing_rects=self._normalize_framing_rects(self.framing_rects or ()),
+                background_path=str(Path(self.background_var.get()).expanduser().resolve()),
+                overlays=self._overlay_settings(),
+            )
+            self.profiles = [
+                updated if profile.id == active.id else profile for profile in self.profiles
+            ]
             self.profile_store.save(self.profiles, updated.id)
         except Exception as exc:
             messagebox.showerror("Perfil", "No se pudo guardar: %s" % exc)
@@ -1508,12 +1776,16 @@ class ChromaTVApp:
             messagebox.showerror("Perfil", "Ya existe un perfil con ese nombre.")
             return False
         try:
+            out_w, out_h = self._output_size()
             profile = self.profile_store.new_profile(
                 name,
                 Path(self.background_var.get()).name,
                 self._background_size(),
                 self.vertices,
                 self.framing_rects,
+                background_path=str(Path(self.background_var.get()).expanduser().resolve()),
+                overlays=self._overlay_settings(),
+                aspect_ratio=out_w / float(out_h),
             )
             self.profiles.append(profile)
             self.active_profile_id = profile.id
@@ -1580,6 +1852,28 @@ class ChromaTVApp:
 
     # ---------- master settings and individual render ----------
 
+    def _apply_output_size(self) -> None:
+        """Normalize output size entries and recompute framing if aspect changes."""
+        try:
+            width = max(2, int(self.output_width_var.get()))
+            height = max(2, int(self.output_height_var.get()))
+        except (ValueError, tk.TclError):
+            return
+        width -= width % 2
+        height -= height % 2
+        self.output_width_var.set(str(width))
+        self.output_height_var.set(str(height))
+        if self.background is None or self.vertices is None:
+            return
+        if self.framing_rects is None:
+            self._init_framing_rects()
+            return
+        try:
+            self._normalize_framing_rects(self.framing_rects)
+        except ValueError:
+            self._init_framing_rects()
+        self._refresh_preview()
+
     def _master_settings(self) -> MasterEditSettings:
         try:
             sequence = tuple(int(value.strip()) for value in self.sequence_var.get().split(",") if value.strip())
@@ -1596,6 +1890,10 @@ class ChromaTVApp:
                 framing_padding_percent=float(self.framing_padding_var.get()),
                 random_transitions=self.random_transitions_var.get(),
                 random_transition_pool=self._random_transition_pool(),
+                output_size=(
+                    int(self.output_width_var.get()) - int(self.output_width_var.get()) % 2,
+                    int(self.output_height_var.get()) - int(self.output_height_var.get()) % 2,
+                ),
                 overlays=self._overlay_settings(),
             )
             settings.validate()
@@ -1629,7 +1927,8 @@ class ChromaTVApp:
         try:
             self._stop_master_preview()
             request = self._validated_request(self.video_var.get(), self.output_var.get())
-            conflicts = ["master.mp4"] if (Path(request.output_dir) / "master.mp4").exists() else []
+            filename = output_filename(request.video_path)
+            conflicts = [filename] if (Path(request.output_dir) / filename).exists() else []
             if conflicts and not messagebox.askyesno(
                 "Reemplazar salidas",
                 "Ya existen %s. ¿Reemplazarlas al completar el render?" % ", ".join(conflicts),
@@ -1728,7 +2027,11 @@ class ChromaTVApp:
             item.status = BatchStatus.PENDING
             item.progress = 0
             item.message = ""
-        conflicts = [index for index, item in enumerate(self.batch_items) if (Path(item.output_dir) / "master.mp4").exists()]
+        conflicts = [
+            index
+            for index, item in enumerate(self.batch_items)
+            if (Path(item.output_dir) / output_filename(item.source_path)).exists()
+        ]
         skip = set()
         if conflicts:
             answer = messagebox.askyesnocancel(
@@ -1782,7 +2085,12 @@ class ChromaTVApp:
 
                 try:
                     self.renderer.run(request, current_cancel, emit)
-                    self._batch_emit_item(index, BatchStatus.COMPLETED, 100, "master.mp4 creado.")
+                    self._batch_emit_item(
+                        index,
+                        BatchStatus.COMPLETED,
+                        100,
+                        "%s creado." % output_filename(item.source_path),
+                    )
                     counts[BatchStatus.COMPLETED] += 1
                 except RenderCancelled:
                     self._batch_emit_item(index, BatchStatus.CANCELLED, item.progress, "Video cancelado.")

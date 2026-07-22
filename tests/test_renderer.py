@@ -50,12 +50,13 @@ class RendererTests(unittest.TestCase):
                     transition_seconds=0.1,
                     zoom_enabled=True,
                     zoom_percent=8,
+                    output_size=(64, 48),
                 ),
             )
             events = []
             outputs = Renderer().run(request, threading.Event(), events.append)
             self.assertEqual(len(outputs), 1)
-            self.assertEqual({Path(path).name for path in outputs}, {"master.mp4"})
+            self.assertEqual({Path(path).name for path in outputs}, {"input.mp4"})
             for path in outputs:
                 capture = cv2.VideoCapture(path)
                 self.assertTrue(capture.isOpened())
@@ -64,6 +65,21 @@ class RendererTests(unittest.TestCase):
                 self.assertEqual(int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), 12)
                 capture.release()
             self.assertEqual(events[-1].kind, "completed")
+
+    def test_default_output_size_is_fixed_independent_of_background(self):
+        with tempfile.TemporaryDirectory() as directory:
+            background, video = self._fixture(directory)
+            output = Path(directory) / "out"
+            request = RenderRequest(
+                str(background), str(video), str(output), default_vertices((128, 96)),
+                MasterEditSettings(),
+            )
+            outputs = Renderer().run(request, threading.Event(), lambda _event: None)
+            capture = cv2.VideoCapture(str(outputs[0]))
+            self.assertTrue(capture.isOpened())
+            self.assertEqual(int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), 1920)
+            self.assertEqual(int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)), 1080)
+            capture.release()
 
     def test_master_only_and_pre_cancel_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -74,7 +90,7 @@ class RendererTests(unittest.TestCase):
                 MasterEditSettings(),
             )
             Renderer().run(request, threading.Event(), lambda _event: None)
-            self.assertTrue((output / "master.mp4").exists())
+            self.assertTrue((output / "input.mp4").exists())
             self.assertFalse((output / "cam1.mp4").exists())
             cancel = threading.Event()
             cancel.set()
@@ -105,7 +121,7 @@ class RendererTests(unittest.TestCase):
             probe = subprocess.run(
                 [
                     shutil.which("ffprobe"), "-v", "error", "-show_entries",
-                    "stream=codec_type,codec_name", "-of", "json", str(output / "master.mp4"),
+                    "stream=codec_type,codec_name", "-of", "json", str(output / "with-audio.mp4"),
                 ],
                 check=True,
                 capture_output=True,

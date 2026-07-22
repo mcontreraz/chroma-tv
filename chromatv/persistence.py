@@ -13,6 +13,7 @@ from .models import (
     MasterEditSettings,
     FramingRect,
     LogoOverlay,
+    MarqueeOverlay,
     OverlaySettings,
     TextOverlay,
     freeze_vertices,
@@ -48,7 +49,7 @@ class AtomicJsonFile:
 
 
 class CalibrationStore:
-    VERSION = 1
+    VERSION = 3
 
     def __init__(self, path: Path):
         self.file = AtomicJsonFile(path)
@@ -76,8 +77,10 @@ class CalibrationStore:
                 ],
             }
             migrated = True
-        if not isinstance(raw, dict) or raw.get("version") != self.VERSION:
+        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, self.VERSION):
             raise ValueError("Versión de perfiles no compatible.")
+        if raw.get("version") in (1, 2):
+            migrated = True
         profiles = [self._profile_from_dict(item) for item in raw.get("profiles", [])]
         self._validate_unique_names(profiles)
         active = raw.get("active_profile")
@@ -106,12 +109,15 @@ class CalibrationStore:
         background_size: Tuple[int, int],
         vertices,
         framing_rects: Optional[Sequence[Sequence[float]]] = None,
+        background_path: str = "",
+        overlays: Optional[OverlaySettings] = None,
+        aspect_ratio: Optional[float] = None,
     ) -> CalibrationProfile:
         clean_name = name.strip()
         if not clean_name:
             raise ValueError("El perfil necesita un nombre.")
         validated = validate_vertices(vertices, background_size)
-        rects = CalibrationStore._resolve_rects(framing_rects, validated, background_size)
+        rects = CalibrationStore._resolve_rects(framing_rects, validated, background_size, aspect_ratio)
         return CalibrationProfile(
             id=str(uuid.uuid4()),
             name=clean_name,
@@ -119,6 +125,8 @@ class CalibrationStore:
             background_size=background_size,
             vertices=freeze_vertices(validated),
             framing_rects=rects,
+            background_path=background_path,
+            overlays=overlays or OverlaySettings(),
         )
 
     @staticmethod
@@ -126,9 +134,10 @@ class CalibrationStore:
         framing_rects: Optional[Sequence[Sequence[float]]],
         vertices,
         background_size: Tuple[int, int],
+        aspect_ratio: Optional[float] = None,
     ) -> Tuple[FramingRect, ...]:
         width, height = background_size
-        aspect = width / float(height)
+        aspect = aspect_ratio if aspect_ratio is not None else width / float(height)
         screen_count = len(vertices)
         if framing_rects is None or len(framing_rects) == 0:
             rects = default_framing_rects(
@@ -136,7 +145,12 @@ class CalibrationStore:
             )
         else:
             rects = tuple(tuple(float(v) for v in rect) for rect in framing_rects)
-        return validate_framing_rects(rects, background_size, aspect, screen_count)
+        try:
+            return validate_framing_rects(rects, background_size, aspect, screen_count)
+        except ValueError:
+            return default_framing_rects(
+                background_size, vertices, aspect, MasterEditSettings().framing_padding_percent
+            )
 
     @staticmethod
     def _profile_from_dict(item: Dict[str, Any]) -> CalibrationProfile:
@@ -151,6 +165,8 @@ class CalibrationStore:
             raise ValueError("El perfil necesita nombre e identificador.")
         raw_rects = item.get("framing_rects")
         rects = CalibrationStore._resolve_rects(raw_rects, vertices, size)
+        overlays = SettingsStore._overlay_settings_from_dict(item.get("overlays"))
+        overlays.validate()
         return CalibrationProfile(
             id=identifier,
             name=name,
@@ -158,18 +174,23 @@ class CalibrationStore:
             background_size=size,
             vertices=vertices,
             framing_rects=rects,
+            background_path=str(item.get("background_path", "")),
+            overlays=overlays,
         )
 
     @staticmethod
     def _profile_to_dict(profile: CalibrationProfile) -> Dict[str, Any]:
         validate_vertices(profile.vertices, profile.background_size)
+        profile.overlays.validate()
         return {
             "id": profile.id,
             "name": profile.name,
             "background_name": profile.background_name,
+            "background_path": profile.background_path,
             "background_size": list(profile.background_size),
             "vertices": [[[x, y] for x, y in polygon] for polygon in profile.vertices],
             "framing_rects": [list(rect) for rect in profile.framing_rects],
+            "overlays": SettingsStore._overlay_settings_to_dict(profile.overlays),
         }
 
     @staticmethod
@@ -187,7 +208,7 @@ class CalibrationStore:
 
 
 class SettingsStore:
-    VERSION = 6
+    VERSION = 8
 
     def __init__(self, path: Path):
         self.file = AtomicJsonFile(path)
@@ -217,6 +238,16 @@ class SettingsStore:
         )
 
     @staticmethod
+    def _marquee_overlay_from_dict(raw: Dict[str, Any]) -> MarqueeOverlay:
+        return MarqueeOverlay(
+            path=str(raw.get("path", "")),
+            x=float(raw.get("x", 0.05)),
+            y=float(raw.get("y", 0.05)),
+            width=float(raw.get("width", 0.9)),
+            height=float(raw.get("height", 0.9)),
+        )
+
+    @staticmethod
     def _overlay_settings_from_dict(raw: Optional[Dict[str, Any]]) -> OverlaySettings:
         if not raw:
             return OverlaySettings()
@@ -224,7 +255,12 @@ class SettingsStore:
         items = tuple(SettingsStore._text_overlay_from_dict(item) for item in items_raw)
         logo_raw = raw.get("logo")
         logo = SettingsStore._logo_overlay_from_dict(logo_raw) if logo_raw else None
-        return OverlaySettings(text_items=items, logo=logo)
+        marquee_raw = raw.get("marquee")
+        marquee = (
+            SettingsStore._marquee_overlay_from_dict(marquee_raw)
+            if marquee_raw else None
+        )
+        return OverlaySettings(text_items=items, logo=logo, marquee=marquee)
 
     @staticmethod
     def _overlay_settings_to_dict(overlays: OverlaySettings) -> Dict[str, Any]:
@@ -252,13 +288,24 @@ class SettingsStore:
                 if overlays.logo is not None
                 else None
             ),
+            "marquee": (
+                {
+                    "path": overlays.marquee.path,
+                    "x": overlays.marquee.x,
+                    "y": overlays.marquee.y,
+                    "width": overlays.marquee.width,
+                    "height": overlays.marquee.height,
+                }
+                if overlays.marquee is not None
+                else None
+            ),
         }
 
     def load(self) -> MasterEditSettings:
         if not self.file.path.exists():
             return MasterEditSettings()
         raw = self.file.read()
-        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, self.VERSION):
+        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, 6, 7, self.VERSION):
             raise ValueError("Versión de preferencias no compatible.")
         pool_raw = raw.get("random_transition_pool")
         pool = tuple(pool_raw) if isinstance(pool_raw, (list, tuple)) else ()
@@ -266,6 +313,12 @@ class SettingsStore:
             pool = MasterEditSettings().random_transition_pool
         overlays_raw = raw.get("overlays")
         overlays = self._overlay_settings_from_dict(overlays_raw) if overlays_raw else OverlaySettings()
+        output_size_raw = raw.get("output_size")
+        output_size = (
+            (int(output_size_raw[0]), int(output_size_raw[1]))
+            if isinstance(output_size_raw, (list, tuple)) and len(output_size_raw) == 2
+            else MasterEditSettings().output_size
+        )
         settings = MasterEditSettings(
             mode=str(raw.get("mode", "sequential")),
             interval_seconds=float(raw.get("interval_seconds", 5.0)),
@@ -279,6 +332,7 @@ class SettingsStore:
             framing_padding_percent=float(raw.get("framing_padding_percent", 35.0)),
             random_transitions=bool(raw.get("random_transitions", False)),
             random_transition_pool=pool,
+            output_size=output_size,
             overlays=overlays,
         )
         settings.validate()
@@ -301,6 +355,7 @@ class SettingsStore:
                 "framing_padding_percent": settings.framing_padding_percent,
                 "random_transitions": settings.random_transitions,
                 "random_transition_pool": list(settings.random_transition_pool),
+                "output_size": list(settings.output_size),
                 "overlays": self._overlay_settings_to_dict(settings.overlays),
             }
         )

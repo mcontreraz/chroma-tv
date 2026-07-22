@@ -12,13 +12,18 @@ The original chroma-only script has been replaced by a Tkinter application that:
 - optionally detects green chroma screens and updates their count;
 - saves reusable named profiles independently of the video;
 - previews the directed master without blocking Tkinter;
-- generates only `master.mp4`, individually or one per batch input;
+- generates exactly one directed MP4 named from the source video, individually
+  or once per batch input;
 - centers each master view around the active screen;
 - exposes an **editable** cyan framing rectangle per screen: drag its corners
   (output aspect locked) or its body (clamped within the photo) to choose the
   exact photograph region that becomes that screen's master shot;
 - persists per-screen framing rectangles on the profile, so manual framing
   survives video changes and no longer drifts when the projection polygon moves;
+- restores each profile's saved background path and its text/subscription, logo
+  and freely resizable marquee overlays without storing video or output paths;
+- restricts marquee media to transparent PNGs and composites it after camera
+  zoom so its placement remains fixed on the final frame;
 - supports progressive zoom and seven transition styles;
 - preserves non-green CRT reflections above video on chroma surfaces;
 - retains source audio through FFmpeg AAC multiplexing;
@@ -34,11 +39,12 @@ cd /Users/marcoscontreras/Documents/projects/chroma-tv
 
 Latest verification before this handoff:
 
-- 24 automated tests passed. (Now 31 with the framing-rectangle suite.)
+- 52 automated tests passed, including profile schema migration, transparent-PNG
+  validation, free marquee stretching and zoom-independence coverage.
 - Python compilation and `git diff --check` passed.
 - Chroma detection found four screens in `assets/background.png` and two in a
   synthetic fixture.
-- A two-screen real render produced one 1408×768 MP4 with MPEG-4 video and AAC
+- A two-screen real render produced one 1920×1080 MP4 with MPEG-4 video and AAC
   audio.
 - The real four-CRT photograph was rendered with a 35% framing margin and the
   resulting shot contained one complete CRT rather than two.
@@ -65,6 +71,9 @@ Latest verification before this handoff:
   changes only the shot, and both are persisted independently on the profile.
 - *Restablecer encuadre activo* regenerates the active screen's rectangle from
   its polygon using the default margin.
+- Profile files use schema version 3. Versions 1 and 2 migrate automatically;
+  version 1 lacked background/overlay data and version 2 lacked the marquee.
+  Missing fields remain empty until the profile is saved again.
 
 ## Workspace state and cautions
 
@@ -85,7 +94,10 @@ Latest verification before this handoff:
 
 - No generic screen detection for photos without green chroma.
 - Preview has no audio and does not currently expose pause or seeking.
-- Output size is fixed to half the background width and height.
+- Output size is fixed by `MasterEditSettings.output_size` (default 1920×1080)
+  and is independent of the background resolution.
+- Framing rectangles use the output aspect ratio so the rendered master is not
+  distorted.
 - Video fitting currently fills the destination quadrilateral; aspect-preserving
   contain/cover modes are not yet implemented.
 - There is no packaged application bundle or installer.
@@ -94,10 +106,10 @@ Latest verification before this handoff:
 
 1. Run a user acceptance pass with a two-screen real photo and several source
    videos; drag each cyan encuadre to taste and verify the preview and final
-   `master.mp4` match the selected crops.
+   source-named MP4 match the selected crops.
 2. Confirm the video-behind-glass appearance and adjust HSV/coverage thresholds
    only with representative assets.
-3. Decide whether output resolution and contain/cover fitting need UI controls.
+3. Decide whether contain/cover fitting modes need UI controls.
 4. Commit the implementation after acceptance; do not include user media.
 5. If generic detection is required, create a new ADR before adding a model or
    heuristic that changes calibration semantics.

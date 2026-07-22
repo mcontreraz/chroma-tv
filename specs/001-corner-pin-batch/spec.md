@@ -128,12 +128,13 @@ dos másteres correctos, un error aislado y un resumen completo.
   no autointersectados, suficientemente grandes y contenidos en el fondo.
 - **FR-005**: El sistema MUST ofrecer perfiles nombrados que se puedan crear,
   guardar, duplicar, cargar y eliminar.
-- **FR-006**: Los perfiles MUST guardar dimensiones del fondo y cuatro conjuntos
-  TL, TR, BR, BL, sin almacenar el video fuente.
+- **FR-006**: Los perfiles MUST guardar la ruta y dimensiones del fondo, entre 1
+  y 12 conjuntos TL, TR, BR, BL, los encuadres y únicamente los overlays de
+  texto/suscripción, logo y marquee, sin almacenar el video fuente ni el destino.
 - **FR-007**: El sistema MUST advertir sobre cambios de perfil sin guardar y
   recuperar de forma segura una configuración ausente o corrupta.
-- **FR-008**: Todo render MUST crear exclusivamente `master.mp4`; los cuatro
-  cuadrantes son fuentes internas y no se publican como archivos separados.
+- **FR-008**: Todo render MUST crear exclusivamente un MP4 cuyo nombre derive
+  del video fuente; los cuadrantes son internos y no se publican por separado.
 - **FR-009**: El sistema MUST crear el máster mediante cambios
   directos en modo secuencial, personalizado o aleatorio reproducible.
 - **FR-010**: El intervalo de corte MUST ser configurable en segundos y el último
@@ -185,6 +186,9 @@ dos másteres correctos, un error aislado y un resumen completo.
 - **FR-032**: El encuadre MUST conservar la relación de aspecto de salida y ser
   suficientemente estrecho para excluir pantallas vecinas cuando el margen lo
   permita.
+- **FR-033**: El usuario MUST poder agregar un marquee que acepte exclusivamente
+  PNG con canal alfa, moverlo y redimensionar libremente ancho y alto; preview y
+  render MUST componerlo después de la dirección y el zoom para mantenerlo fijo.
 
 ### Key Entities
 

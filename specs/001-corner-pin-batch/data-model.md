@@ -26,12 +26,14 @@ un render que use su snapshot.
   polígono contiene chroma suficiente.
 - `framing_padding_percent`: expansión del encuadre alrededor del polígono entre
   0 y 200 antes de imponer la relación de aspecto de salida.
+- `output_size`: `[width, height]` pares enteros, mínimo 2×2; define la resolución
+  fija del video de salida independientemente del fondo.
 
 ## RenderRequest
 
 - rutas de fondo, fuente y directorio de salida;
 - snapshot inmutable de `vertices`;
-- `MasterEditSettings`; toda solicitud produce únicamente `master.mp4`;
+- `MasterEditSettings`; toda solicitud produce únicamente `<video-name>.mp4`;
 - política de reemplazo ya resuelta por la UI.
 
 ## RenderEvent

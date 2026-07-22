@@ -56,8 +56,9 @@ suficiente sin un modelo especializado.
 ## Encuadre automático
 
 **Decision**: calcular un rectángulo ajustado al bounding box del polígono,
-expandirlo con un margen configurable, imponer el aspect ratio final y escalar el
-recorte a media resolución de fondo. Mostrar el rectángulo en cian en el editor.
+expandirlo con un margen configurable, imponer el aspect ratio de salida y
+escalar el recorte a la resolución fija configurada en `output_size`. Mostrar el
+rectángulo en cian en el editor.
 
 **Rationale**: conserva la resolución previa, elimina la dependencia del grid 2×2
 y evita incluir CRT vecinos en una misma toma.

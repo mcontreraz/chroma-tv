@@ -182,6 +182,11 @@ def sanitize_stem(path: str) -> str:
     return stem or "video"
 
 
+def output_filename(video_path: str) -> str:
+    """Return the single published MP4 name derived from the source video."""
+    return sanitize_stem(video_path) + ".mp4"
+
+
 def allocate_batch_destinations(paths: Sequence[str], output_root: str) -> List[str]:
     counts: Dict[str, int] = {}
     destinations = []
@@ -229,7 +234,13 @@ class Renderer:
             even_width = background.shape[1] - background.shape[1] % 2
             background = background[:even_height, :even_width]
             validate_vertices(request.vertices, (even_width, even_height))
-            aspect = even_width / float(even_height)
+            output_size = (
+                int(request.master.output_size[0]) - int(request.master.output_size[0]) % 2,
+                int(request.master.output_size[1]) - int(request.master.output_size[1]) % 2,
+            )
+            if output_size[0] < 2 or output_size[1] < 2:
+                raise ValueError("La resolución de salida es demasiado pequeña.")
+            aspect = output_size[0] / float(output_size[1])
             if request.framing_rects and len(request.framing_rects) == len(request.vertices):
                 framing_rects = request.framing_rects
             else:
@@ -247,8 +258,7 @@ class Renderer:
             if fps <= 0:
                 fps = 30.0
             frame_count = max(0, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
-            output_size = (even_width // 2, even_height // 2)
-            names = ["master"]
+            names = [sanitize_stem(request.video_path)]
             fourcc = cv2.VideoWriter_fourcc(*"mp4v")
             for name in names:
                 raw_path = temporary_dir / (name + ".video.mp4")
@@ -280,7 +290,7 @@ class Renderer:
                 )
                 rendered = director.render(views, frame_index)
                 rendered = compose_overlays(rendered, request.master.overlays, frame_index, fps)
-                writers["master"].write(rendered)
+                writers[names[0]].write(rendered)
                 frame_index += 1
                 if frame_count:
                     percent = int(frame_index * self.VIDEO_PROGRESS_WEIGHT / frame_count)

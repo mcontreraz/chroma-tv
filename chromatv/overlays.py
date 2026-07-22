@@ -1,11 +1,11 @@
-"""Text and logo overlays composited onto master frames."""
+"""Text, logo and fixed marquee overlays composited onto master frames."""
 
 from typing import Tuple
 
 import cv2
 import numpy as np
 
-from .models import LogoOverlay, OverlaySettings, TextOverlay, OVERLAY_ANCHORS
+from .models import MarqueeOverlay, LogoOverlay, OverlaySettings, TextOverlay, OVERLAY_ANCHORS
 
 _FONT = cv2.FONT_HERSHEY_SIMPLEX
 
@@ -50,6 +50,38 @@ def _load_logo(path: str) -> np.ndarray:
     return logo
 
 
+def _load_transparent_png(path: str) -> np.ndarray:
+    if not path.lower().endswith(".png"):
+        raise ValueError("El marquee debe ser un archivo PNG transparente.")
+    image = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    if image is None:
+        raise ValueError("No se pudo cargar el marquee: %s" % path)
+    if image.ndim != 3 or image.shape[2] != 4:
+        raise ValueError("El marquee debe ser un PNG con canal alfa/transparencia.")
+    return image
+
+
+def compose_marquee(frame: np.ndarray, marquee: MarqueeOverlay) -> np.ndarray:
+    """Composite a freely stretched marquee in normalized frame coordinates."""
+    marquee.validate()
+    raw = _load_transparent_png(marquee.path)
+    frame_h, frame_w = frame.shape[:2]
+    x0 = int(round(marquee.x * frame_w))
+    y0 = int(round(marquee.y * frame_h))
+    x1 = int(round((marquee.x + marquee.width) * frame_w))
+    y1 = int(round((marquee.y + marquee.height) * frame_h))
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(frame_w, x1), min(frame_h, y1)
+    if x1 <= x0 or y1 <= y0:
+        return frame
+    resized = cv2.resize(raw, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
+    rgb = resized[:, :, :3].astype(np.float32)
+    alpha = resized[:, :, 3:4].astype(np.float32) / 255.0
+    region = frame[y0:y1, x0:x1].astype(np.float32)
+    frame[y0:y1, x0:x1] = (rgb * alpha + region * (1.0 - alpha)).astype(np.uint8)
+    return frame
+
+
 def _draw_logo(frame: np.ndarray, logo: LogoOverlay) -> np.ndarray:
     height, width = frame.shape[:2]
     raw = _load_logo(logo.path)
@@ -79,18 +111,25 @@ def _draw_logo(frame: np.ndarray, logo: LogoOverlay) -> np.ndarray:
     else:  # C
         x0, y0 = (width - new_w) // 2, (height - new_h) // 2
 
-    # Clip to frame bounds
-    x1 = min(width, x0 + new_w)
-    y1 = min(height, y0 + new_h)
-    cx1 = x1 - x0
-    cy1 = y1 - y0
-    if cx1 <= 0 or cy1 <= 0:
+    # Clip both the destination and matching logo source to frame bounds.
+    # Bottom/right anchored logos can start at a negative coordinate when the
+    # scaled image is larger than the output frame.
+    frame_x0 = max(0, x0)
+    frame_y0 = max(0, y0)
+    frame_x1 = min(width, x0 + new_w)
+    frame_y1 = min(height, y0 + new_h)
+    if frame_x1 <= frame_x0 or frame_y1 <= frame_y0:
         return frame
-    region = frame[y0:y1, x0:x1]
-    alpha_region = alpha[:cy1, :cx1]
-    rgb_region = rgb[:cy1, :cx1]
+
+    logo_x0 = frame_x0 - x0
+    logo_y0 = frame_y0 - y0
+    logo_x1 = logo_x0 + (frame_x1 - frame_x0)
+    logo_y1 = logo_y0 + (frame_y1 - frame_y0)
+    region = frame[frame_y0:frame_y1, frame_x0:frame_x1]
+    alpha_region = alpha[logo_y0:logo_y1, logo_x0:logo_x1]
+    rgb_region = rgb[logo_y0:logo_y1, logo_x0:logo_x1]
     blended = (rgb_region.astype(np.float32) * alpha_region + region.astype(np.float32) * (1.0 - alpha_region))
-    frame[y0:y1, x0:x1] = blended.astype(np.uint8)
+    frame[frame_y0:frame_y1, frame_x0:frame_x1] = blended.astype(np.uint8)
     return frame
 
 
@@ -100,7 +139,7 @@ def compose_overlays(
     frame_index: int,
     fps: float,
 ) -> np.ndarray:
-    """Apply text and logo overlays in-place and return the frame.
+    """Apply overlays in-place after camera direction/zoom and return the frame.
 
     Skips items that are out of their time window (end_seconds=0 means until end).
     """
@@ -115,4 +154,6 @@ def compose_overlays(
         _draw_text(frame, item)
     if settings.logo is not None:
         _draw_logo(frame, settings.logo)
+    if settings.marquee is not None:
+        compose_marquee(frame, settings.marquee)
     return frame

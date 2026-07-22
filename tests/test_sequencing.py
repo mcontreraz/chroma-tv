@@ -3,7 +3,13 @@ import unittest
 import numpy as np
 
 from chromatv.models import MasterEditSettings
-from chromatv.renderer import MasterDirector, MasterSequence, allocate_batch_destinations, sanitize_stem
+from chromatv.renderer import (
+    MasterDirector,
+    MasterSequence,
+    allocate_batch_destinations,
+    output_filename,
+    sanitize_stem,
+)
 
 
 class SequencingTests(unittest.TestCase):
@@ -46,6 +52,7 @@ class SequencingTests(unittest.TestCase):
         self.assertTrue(values[0].endswith("My_Video"))
         self.assertTrue(values[1].endswith("My_Video_2"))
         self.assertNotIn("?", sanitize_stem(paths[2]))
+        self.assertEqual(output_filename(paths[0]), "My_Video.mp4")
 
     def test_crossfade_and_fade_black_use_shot_boundary(self):
         views = tuple(np.full((8, 8, 3), value, dtype=np.uint8) for value in (20, 100, 180, 240))

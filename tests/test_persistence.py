@@ -4,7 +4,13 @@ import unittest
 from pathlib import Path
 
 from chromatv.geometry import default_vertices
-from chromatv.models import MasterEditSettings
+from chromatv.models import (
+    LogoOverlay,
+    MarqueeOverlay,
+    MasterEditSettings,
+    OverlaySettings,
+    TextOverlay,
+)
 from chromatv.persistence import CalibrationStore, SettingsStore
 
 
@@ -14,7 +20,22 @@ class PersistenceTests(unittest.TestCase):
             path = Path(directory) / "profiles.json"
             store = CalibrationStore(path)
             profile = store.new_profile(
-                "Principal", "bg.png", (200, 120), default_vertices((200, 120), 2)
+                "Principal",
+                "bg.png",
+                (200, 120),
+                default_vertices((200, 120), 2),
+                background_path="/media/backgrounds/bg.png",
+                overlays=OverlaySettings(
+                    text_items=(TextOverlay(text="Suscríbete"),),
+                    logo=LogoOverlay(path="/media/branding/logo.png"),
+                    marquee=MarqueeOverlay(
+                        path="/media/branding/marquee.png",
+                        x=0.1,
+                        y=0.15,
+                        width=0.8,
+                        height=0.7,
+                    ),
+                ),
             )
             store.save([profile], profile.id)
             profiles, active, migrated = store.load()
@@ -22,6 +43,16 @@ class PersistenceTests(unittest.TestCase):
             self.assertEqual(active, profile.id)
             self.assertEqual(profiles[0], profile)
             self.assertEqual(len(profiles[0].vertices), 2)
+            self.assertEqual(profiles[0].background_path, "/media/backgrounds/bg.png")
+            self.assertEqual(profiles[0].overlays.text_items[0].text, "Suscríbete")
+            self.assertEqual(profiles[0].overlays.logo.path, "/media/branding/logo.png")
+            self.assertEqual(
+                profiles[0].overlays.marquee.path, "/media/branding/marquee.png"
+            )
+            with path.open("r", encoding="utf-8") as handle:
+                saved_profile = json.load(handle)["profiles"][0]
+            self.assertNotIn("video_path", saved_profile)
+            self.assertNotIn("output_dir", saved_profile)
 
     def test_duplicate_names_are_rejected_case_insensitively(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -41,7 +72,36 @@ class PersistenceTests(unittest.TestCase):
             self.assertEqual(profiles[0].name, "Predeterminada")
             self.assertEqual(active, profiles[0].id)
             with path.open("r", encoding="utf-8") as handle:
-                self.assertEqual(json.load(handle)["version"], 1)
+                self.assertEqual(json.load(handle)["version"], 3)
+
+    def test_v1_profile_is_migrated_with_empty_path_and_overlays(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profiles.json"
+            profile = CalibrationStore.new_profile(
+                "Anterior", "bg.png", (200, 120), default_vertices((200, 120))
+            )
+            payload = {
+                "version": 1,
+                "active_profile": profile.id,
+                "profiles": [{
+                    "id": profile.id,
+                    "name": profile.name,
+                    "background_name": profile.background_name,
+                    "background_size": list(profile.background_size),
+                    "vertices": profile.vertices,
+                    "framing_rects": profile.framing_rects,
+                }],
+            }
+            with path.open("w", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+
+            profiles, _active, migrated = CalibrationStore(path).load()
+
+            self.assertTrue(migrated)
+            self.assertEqual(profiles[0].background_path, "")
+            self.assertTrue(profiles[0].overlays.is_empty)
+            with path.open("r", encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["version"], 3)
 
     def test_settings_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -98,6 +158,39 @@ class PersistenceTests(unittest.TestCase):
                 settings.random_transition_pool,
                 MasterEditSettings().random_transition_pool,
             )
+
+    def test_settings_output_size_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SettingsStore(Path(directory) / "settings.json")
+            expected = MasterEditSettings(output_size=(1280, 720))
+            store.save(expected)
+            loaded = store.load()
+            self.assertEqual(loaded.output_size, (1280, 720))
+
+    def test_settings_legacy_without_output_size_defaults_to_hd(self):
+        import json as _json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            legacy = {
+                "version": 7,
+                "mode": "sequential",
+                "interval_seconds": 5.0,
+                "custom_sequence": [1, 2, 3, 4],
+                "seed": 42,
+                "transition": "cut",
+                "transition_seconds": 0.5,
+                "zoom_enabled": False,
+                "zoom_percent": 8.0,
+                "video_behind_screen": True,
+                "framing_padding_percent": 35.0,
+                "random_transitions": False,
+                "random_transition_pool": ["crossfade", "fade_black", "wipe", "slide", "zoom_cross", "blur_cross"],
+                "overlays": {},
+            }
+            with path.open("w", encoding="utf-8") as handle:
+                _json.dump(legacy, handle)
+            settings = SettingsStore(path).load()
+            self.assertEqual(settings.output_size, MasterEditSettings().output_size)
 
 
 if __name__ == "__main__":

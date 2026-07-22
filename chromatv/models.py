@@ -69,19 +69,44 @@ class LogoOverlay:
 
 
 @dataclass(frozen=True)
+class MarqueeOverlay:
+    path: str = ""
+    x: float = 0.05
+    y: float = 0.05
+    width: float = 0.9
+    height: float = 0.9
+
+    def validate(self) -> None:
+        if not self.path.strip():
+            raise ValueError("La ruta del marquee no puede estar vacía.")
+        if not self.path.lower().endswith(".png"):
+            raise ValueError("El marquee debe ser un archivo PNG transparente.")
+        values = (self.x, self.y, self.width, self.height)
+        if not all(isinstance(value, (int, float)) for value in values):
+            raise ValueError("La posición y tamaño del marquee deben ser numéricos.")
+        if self.x < 0 or self.y < 0 or self.width <= 0 or self.height <= 0:
+            raise ValueError("La posición y tamaño del marquee no son válidos.")
+        if self.x + self.width > 1.0 or self.y + self.height > 1.0:
+            raise ValueError("El marquee debe permanecer dentro de la imagen.")
+
+
+@dataclass(frozen=True)
 class OverlaySettings:
     text_items: Tuple[TextOverlay, ...] = ()
     logo: Optional[LogoOverlay] = None
+    marquee: Optional[MarqueeOverlay] = None
 
     def validate(self) -> None:
         for item in self.text_items:
             item.validate()
         if self.logo is not None:
             self.logo.validate()
+        if self.marquee is not None:
+            self.marquee.validate()
 
     @property
     def is_empty(self) -> bool:
-        return not self.text_items and self.logo is None
+        return not self.text_items and self.logo is None and self.marquee is None
 
 
 class BatchStatus(str, Enum):
@@ -101,6 +126,8 @@ class CalibrationProfile:
     background_size: Tuple[int, int]
     vertices: Vertices
     framing_rects: Tuple[FramingRect, ...] = ()
+    background_path: str = ""
+    overlays: OverlaySettings = field(default_factory=OverlaySettings)
 
 
 @dataclass(frozen=True)
@@ -117,6 +144,7 @@ class MasterEditSettings:
     framing_padding_percent: float = 35.0
     random_transitions: bool = False
     random_transition_pool: Tuple[str, ...] = RANDOM_TRANSITION_POOL_DEFAULT
+    output_size: Tuple[int, int] = (1920, 1080)
     overlays: OverlaySettings = field(default_factory=OverlaySettings)
 
     def validate(self) -> None:
@@ -138,6 +166,13 @@ class MasterEditSettings:
             raise ValueError("El zoom debe estar entre 0% y 50%.")
         if not 0 <= self.framing_padding_percent <= 200:
             raise ValueError("El margen de encuadre debe estar entre 0% y 200%.")
+        if not isinstance(self.output_size, (list, tuple)) or len(self.output_size) != 2:
+            raise ValueError("La resolución de salida debe ser (ancho, alto).")
+        out_w, out_h = int(self.output_size[0]), int(self.output_size[1])
+        if out_w < 2 or out_h < 2:
+            raise ValueError("La resolución de salida debe ser al menos 2x2.")
+        if out_w % 2 != 0 or out_h % 2 != 0:
+            raise ValueError("La resolución de salida requiere dimensiones pares.")
         if self.random_transitions:
             if not 1 <= len(self.random_transition_pool) <= len(ALL_TRANSITIONS):
                 raise ValueError(

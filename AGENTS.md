@@ -14,8 +14,9 @@ Start with the project documentation in [`/docs`](docs/README.md):
   FFmpeg work must remain outside it.
 - Preview and final render must use the same `MasterDirector` and composition
   behavior.
-- The only published media output is `master.mp4`; do not restore `cam1–camN`
-  outputs unless the product specification changes.
+- Publish exactly one media output named from the source-video stem
+  (`<video-name>.mp4`); do not restore `cam1–camN` outputs unless the product
+  specification changes.
 - Geometry and profiles must continue supporting 1–12 screens.
 - Write local JSON state atomically and publish videos transactionally.
 - Update the Spec Kit artifacts and `/docs` when an architectural behavior

@@ -23,17 +23,27 @@ python chroma_tv.py
 3. Usa los campos X/Y, traslación, escala o rotación para ajustes exactos.
 4. Guarda la calibración con un nombre. Cambiar el video conserva sus puntos.
 5. Configura patrón, zoom y transición; usa `Previsualizar máster`.
-6. Genera únicamente `master.mp4` cuando el montaje esté listo.
+6. Genera un único MP4 con el nombre del video fuente cuando el montaje esté listo.
 
 El panel derecho tiene desplazamiento vertical. Si la ventana o pantalla no
 muestra todos los controles, usa la barra lateral o la rueda/trackpad.
 
 En `Procesamiento por lote`, agrega varios videos. El programa crea
-`<nombre-del-video>/master.mp4` para cada uno con el perfil y patrón actuales.
-Un fallo no detiene los demás elementos.
+`<nombre-del-video>/<nombre-del-video>.mp4` para cada uno con el perfil y patrón
+actuales. Un fallo no detiene los demás elementos.
 
-Los perfiles se guardan en `config_vertices.json` y las últimas opciones del
-máster en `app_settings.json`. Ambos son datos locales ignorados por Git.
+Los perfiles se guardan en `config_vertices.json`. Cada perfil conserva la ruta
+completa del fondo, la calibración, los encuadres y sus overlays de
+texto/suscripción, logo y marquee; no guarda el video ni el destino. Al cargar
+un perfil, el fondo y esos overlays se restauran automáticamente. Las últimas
+opciones del máster se guardan aparte en `app_settings.json`. Ambos archivos son
+datos locales ignorados por Git.
+
+El marquee acepta exclusivamente archivos PNG con canal alfa. Desde la pestaña
+`Overlays` puede posicionarse mediante porcentajes o editarse directamente sobre
+el canvas con la tecla `M`: arrastra el cuerpo para moverlo y cualquiera de las
+cuatro esquinas para cambiar libremente ancho y alto. Se aplica después de la
+cámara y del zoom, por lo que permanece fijo sobre la imagen final.
 
 ## Máster
 

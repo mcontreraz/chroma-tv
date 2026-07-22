@@ -8,6 +8,7 @@
 6. Ajustar una esquina, mover un polígono, rotarlo y guardar el perfil `Principal`.
 7. Cambiar el video y confirmar que los vértices permanecen.
 8. Probar las siete transiciones y previsualizar la secuencia.
-9. Renderizar y confirmar que solo existe `master.mp4`, con duración y audio.
+9. Renderizar y confirmar que solo existe `<nombre-del-video>.mp4`, con duración
+   y audio.
 10. Añadir dos videos al batch, ejecutar y comprobar una subcarpeta por entrada.
 11. Ejecutar `python -m unittest discover -s tests -v`.

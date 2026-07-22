@@ -174,6 +174,13 @@ class FramingRectTests(unittest.TestCase):
         self.assertTrue(np.any(views[1][:, :, 2] == 200))
         self.assertFalse(np.any(views[1][:, :, 0] == 255))
 
+    def test_camera_views_allow_upscaling(self):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        frame[40:60, 20:40] = (255, 0, 0)
+        rects = ((10.0, 35.0, 70.0, 65.0),)
+        views = camera_views(frame, rects, (400, 200))
+        self.assertEqual([v.shape for v in views], [(200, 400, 3)])
+
     def test_resize_by_bottom_edge_keeps_aspect_and_top(self):
         from chromatv.geometry import resize_rect_by_bottom_edge
         rect = (40.0, 40.0, 80.0, 80.0)

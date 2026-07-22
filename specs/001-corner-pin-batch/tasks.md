@@ -54,7 +54,7 @@
 - [x] T022 Replace legacy entrypoint with package launcher in `chroma_tv.py`
 - [x] T023 Add operator documentation in `README.md`
 - [x] T024 Run automated suite and real media acceptance scenario from `specs/001-corner-pin-batch/quickstart.md`
-- [x] T025 Remove camera-file outputs and make `master.mp4` the sole renderer contract in `chromatv/renderer.py`
+- [x] T025 Remove camera-file outputs and keep one directed-master output in `chromatv/renderer.py`
 - [x] T026 Implement shared zoom and transition direction in `chromatv/renderer.py`
 - [x] T027 Add playable master preview controls to `chromatv/gui.py`
 - [x] T028 Add effects and master-only regression tests in `tests/test_sequencing.py` and `tests/test_renderer.py`
@@ -71,6 +71,12 @@
 - [x] T039 Draw cyan framing guides and expose framing margin in `chromatv/gui.py`
 - [x] T040 Persist and share framing margin across preview and render in `chromatv/persistence.py`
 - [x] T041 Verify neighboring screens are excluded in `tests/test_geometry.py`
+- [x] T042 Persist and restore each profile's background path and its
+  text/subscription and logo overlays in `chromatv/persistence.py` and `chromatv/gui.py`
+- [x] T043 Add a transparent-PNG-only marquee with free canvas positioning and
+  stretching, profile persistence and post-zoom composition
+- [x] T044 Name the single published MP4 from the sanitized source-video stem
+  in individual and batch renders
 
 ## Dependencies & Execution Order
 
