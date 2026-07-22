@@ -113,6 +113,7 @@ class ChromaTVApp:
         self.drag_rect_corner = -1
         self.drag_rect_start: Optional[FramingRect] = None
         self.framing_rect_hit = 10
+        self.edit_mode = "vertices"
         self.batch_items: List[BatchItem] = []
         self.action_buttons: List[ttk.Button] = []
         self.locked_widget_states = {}
@@ -272,6 +273,10 @@ class ChromaTVApp:
         self.canvas.bind("<ButtonPress-1>", self._canvas_press)
         self.canvas.bind("<B1-Motion>", self._canvas_motion)
         self.canvas.bind("<ButtonRelease-1>", self._canvas_release)
+        self.canvas.bind("<Key-f>", lambda _event: self._toggle_edit_mode())
+        self.canvas.bind("<Key-F>", lambda _event: self._toggle_edit_mode())
+        self.canvas.bind("<FocusIn>", lambda _event: self._refresh_preview())
+        self.canvas.bind("<ButtonPress-1>", self._canvas_focus, add="+")
 
         profiles = ttk.LabelFrame(control_frame, text="Perfiles", padding=8)
         profiles.pack(fill="x", pady=(0, 7))
@@ -799,39 +804,54 @@ class ChromaTVApp:
             return
         active = self.screen_var.get() - 1
         framing_rectangles = self.framing_rects or ()
+        framing_active = self.edit_mode == "framing"
+        vertices_active = self.edit_mode == "vertices"
         for index, rect in enumerate(framing_rectangles):
             x0, y0, x1, y1 = normalize_rect(rect)
-            color = "#28d7ff" if index == active else "#16849c"
+            if framing_active and index == active:
+                color = "#28d7ff"
+                width = 3
+            else:
+                color = "#16849c"
+                width = 1
             self.canvas.create_rectangle(
                 offset_x + x0 * scale,
                 offset_y + y0 * scale,
                 offset_x + x1 * scale,
                 offset_y + y1 * scale,
                 outline=color,
-                width=3 if index == active else 1,
+                width=width,
                 dash=(8, 4),
             )
             if index == active:
                 self.canvas.create_text(
                     offset_x + x0 * scale + 8,
                     offset_y + y0 * scale + 8,
-                    text="Encuadre %d (arrastra para mover el encuadre)" % (index + 1),
+                    text="Encuadre %d" % (index + 1),
                     fill=color,
                     anchor="nw",
                     font=("TkDefaultFont", 11, "bold"),
                 )
-                for corner in (x0, y0), (x1, y0), (x1, y1), (x0, y1):
-                    cx, cy = offset_x + corner[0] * scale, offset_y + corner[1] * scale
-                    self.canvas.create_oval(
-                        cx - 7, cy - 7, cx + 7, cy + 7,
-                        fill=color, outline="white", width=2,
-                    )
+                if framing_active:
+                    for corner in (x0, y0), (x1, y0), (x1, y1), (x0, y1):
+                        cx, cy = offset_x + corner[0] * scale, offset_y + corner[1] * scale
+                        self.canvas.create_oval(
+                            cx - 7, cy - 7, cx + 7, cy + 7,
+                            fill=color, outline="white", width=2,
+                        )
         for index, polygon in enumerate(self.vertices):
             coords = []
             for x, y in polygon:
                 coords.extend((offset_x + x * scale, offset_y + y * scale))
-            color = "#35e06f" if index == active else "#ff5a5a"
-            width = 3 if index == active else 1
+            if vertices_active and index == active:
+                color = "#35e06f"
+                width = 3
+            elif index == active:
+                color = "#35e06f"
+                width = 2
+            else:
+                color = "#ff5a5a"
+                width = 1
             self.canvas.create_polygon(*coords, outline=color, fill="", width=width)
             center = np.asarray(polygon).mean(axis=0)
             self.canvas.create_text(
@@ -843,17 +863,40 @@ class ChromaTVApp:
             )
             for point_index, (x, y) in enumerate(polygon):
                 cx, cy = offset_x + x * scale, offset_y + y * scale
-                radius = 6 if index == active else 4
+                radius = 6 if (vertices_active and index == active) else 4
                 self.canvas.create_oval(
                     cx - radius, cy - radius, cx + radius, cy + radius,
-                    fill=color, outline="white" if index == active else color,
+                    fill=color, outline="white" if (vertices_active and index == active) else color,
                 )
-                if index == active:
+                if vertices_active and index == active:
                     self.canvas.create_text(cx + 10, cy - 10, text=POINT_NAMES[point_index], fill="white")
+        mode_label = "MODO: VÉRTICES (F)" if vertices_active else "MODO: ENCUADRE (F)"
+        mode_color = "#35e06f" if vertices_active else "#28d7ff"
+        self.canvas.create_text(
+            offset_x + 10,
+            offset_y + 10,
+            text=mode_label,
+            fill=mode_color,
+            anchor="nw",
+            font=("TkDefaultFont", 13, "bold"),
+        )
 
     def _canvas_to_image(self, x: float, y: float) -> Tuple[float, float]:
         scale, offset_x, offset_y = self.canvas_transform
         return (x - offset_x) / scale, (y - offset_y) / scale
+
+    def _canvas_focus(self, _event) -> None:
+        self.canvas.focus_set()
+
+    def _toggle_edit_mode(self) -> None:
+        if self.busy_mode or self.master_preview_image is not None:
+            return
+        self.edit_mode = "framing" if self.edit_mode == "vertices" else "vertices"
+        self._refresh_preview()
+        if self.edit_mode == "framing":
+            self.status_var.set("Modo encuadre (cyan). Presiona F para editar vértices verdes.")
+        else:
+            self.status_var.set("Modo vértices (verde TL/TR/BR/BL). Presiona F para encuadrar.")
 
     def _canvas_press(self, event) -> None:
         if self.busy_mode or self.master_preview_image is not None or self.vertices is None:
@@ -862,7 +905,7 @@ class ChromaTVApp:
         active = self.screen_var.get() - 1
         scale = self.canvas_transform[0]
         size = (self.background.shape[1], self.background.shape[0]) if self.background is not None else (0, 0)
-        if self.framing_rects and active < len(self.framing_rects):
+        if self.edit_mode == "framing" and self.framing_rects and active < len(self.framing_rects):
             rect = normalize_rect(self.framing_rects[active])
             corners = (
                 (rect[0], rect[1]),
@@ -886,27 +929,28 @@ class ChromaTVApp:
                 self.drag_rect_start = rect
                 self.drag_start = image_point
                 return
-        distances = [
-            np.linalg.norm(np.asarray(point) - np.asarray(image_point)) * scale
-            for point in self.vertices[active]
-        ]
-        nearest = int(np.argmin(distances))
-        if distances[nearest] <= 14:
-            self.drag_mode = "point"
-            self.drag_point = nearest
-        else:
-            selected = None
-            for index, polygon in enumerate(self.vertices):
-                if point_in_polygon(image_point, polygon):
-                    selected = index
-                    break
-            if selected is None:
-                return
-            self.screen_var.set(selected + 1)
-            self._screen_changed()
-            self.drag_mode = "polygon"
-        self.drag_start = image_point
-        self.drag_vertices = self.vertices
+        if self.edit_mode == "vertices":
+            distances = [
+                np.linalg.norm(np.asarray(point) - np.asarray(image_point)) * scale
+                for point in self.vertices[active]
+            ]
+            nearest = int(np.argmin(distances))
+            if distances[nearest] <= 14:
+                self.drag_mode = "point"
+                self.drag_point = nearest
+            else:
+                selected = None
+                for index, polygon in enumerate(self.vertices):
+                    if point_in_polygon(image_point, polygon):
+                        selected = index
+                        break
+                if selected is None:
+                    return
+                self.screen_var.set(selected + 1)
+                self._screen_changed()
+                self.drag_mode = "polygon"
+            self.drag_start = image_point
+            self.drag_vertices = self.vertices
 
     def _canvas_motion(self, event) -> None:
         if self.background is None:
