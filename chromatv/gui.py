@@ -22,6 +22,7 @@ from .geometry import (
     normalize_rect,
     point_in_polygon,
     replace_point,
+    resize_rect_by_bottom_edge,
     resize_rect_keep_aspect,
     rotate_polygon,
     scale_polygon,
@@ -841,6 +842,20 @@ class ChromaTVApp:
                             cx - 7, cy - 7, cx + 7, cy + 7,
                             fill=color, outline="white", width=2,
                         )
+                    bottom_cx = offset_x + ((x0 + x1) / 2.0) * scale
+                    bottom_cy = offset_y + y1 * scale
+                    self.canvas.create_rectangle(
+                        bottom_cx - 10, bottom_cy - 4,
+                        bottom_cx + 10, bottom_cy + 4,
+                        fill=color, outline="white", width=2,
+                    )
+                    self.canvas.create_text(
+                        bottom_cx + 14, bottom_cy,
+                        text="arrastra para estirar",
+                        fill=color,
+                        anchor="w",
+                        font=("TkDefaultFont", 9, "bold"),
+                    )
         for index, polygon in enumerate(self.vertices):
             coords = []
             for x, y in polygon:
@@ -922,6 +937,17 @@ class ChromaTVApp:
         size = (self.background.shape[1], self.background.shape[0]) if self.background is not None else (0, 0)
         if self.edit_mode == "framing" and self.framing_rects and active < len(self.framing_rects):
             rect = normalize_rect(self.framing_rects[active])
+            x0, y0, x1, y1 = rect
+            bottom_mid = ((x0 + x1) / 2.0, y1)
+            bottom_hit = (
+                abs(image_point[0] - bottom_mid[0]) * scale <= self.framing_rect_hit + 6
+                and abs(image_point[1] - bottom_mid[1]) * scale <= self.framing_rect_hit + 6
+            )
+            if bottom_hit:
+                self.drag_mode = "framing_bottom"
+                self.drag_rect_start = rect
+                self.drag_start = image_point
+                return
             corners = (
                 (rect[0], rect[1]),
                 (rect[2], rect[1]),
@@ -973,7 +999,7 @@ class ChromaTVApp:
         point = self._canvas_to_image(event.x, event.y)
         size = (self.background.shape[1], self.background.shape[0])
         aspect = size[0] / float(size[1])
-        if self.drag_mode in ("framing_corner", "framing_body"):
+        if self.drag_mode in ("framing_corner", "framing_body", "framing_bottom"):
             if self.drag_rect_start is None or self.framing_rects is None:
                 return
             active = self.screen_var.get() - 1
@@ -982,6 +1008,13 @@ class ChromaTVApp:
                     rect = resize_rect_keep_aspect(
                         self.drag_rect_start,
                         self.drag_rect_corner,
+                        point,
+                        size,
+                        aspect,
+                    )
+                elif self.drag_mode == "framing_bottom":
+                    rect = resize_rect_by_bottom_edge(
+                        self.drag_rect_start,
                         point,
                         size,
                         aspect,
