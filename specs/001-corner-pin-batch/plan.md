@@ -1,0 +1,71 @@
+# Implementation Plan: Editor CRT Multicámara y Batch
+
+**Branch**: `001-corner-pin-batch` | **Date**: 2026-07-21 | **Spec**: [spec.md](spec.md)
+
+## Summary
+
+Transformar el prototipo lineal en una aplicación de escritorio por capas. Un
+canvas Tkinter presenta el primer frame compuesto, módulos puros validan y
+transforman la calibración, y un worker OpenCV genera cámaras o máster. FFmpeg
+multiplexa el audio al final. Los perfiles y preferencias se guardan como JSON
+atómico; el batch reutiliza exactamente la misma solicitud por cada fuente.
+
+## Technical Context
+
+**Language/Version**: Python 3.8+
+
+**Primary Dependencies**: tkinter/ttk, OpenCV 4.8+, NumPy 1.24+, FFmpeg/ffprobe
+
+**Storage**: `config_vertices.json` y `app_settings.json`
+
+**Testing**: `unittest`, videos/imágenes sintéticos, `ffprobe`
+
+**Target Platform**: macOS actual; código compatible con Windows y Linux
+
+**Project Type**: aplicación de escritorio local
+
+**Performance Goals**: preview interactivo en menos de 150 ms para el fondo de
+ejemplo; memoria acotada a un frame compuesto y sus cuatro cuadrantes
+
+**Constraints**: UI nunca bloqueada por render, un worker a la vez, procesamiento
+offline, compatibilidad Python 3.8, salida transaccional
+
+**Scale/Scope**: cuatro superficies fijas, hasta 20 videos por lote verificado
+
+## Constitution Check
+
+- Layered Desktop Architecture: PASS; GUI, geometría, persistencia y render son
+  módulos separados con requests/eventos.
+- Deterministic Geometry: PASS; una validación compartida gobierna preview,
+  perfiles y render.
+- Responsive and Safe UI: PASS; worker, cola y eventos de cancelación.
+- Transactional Media Outputs: PASS; temporales por trabajo y publicación final.
+- Tests as Release Gates: PASS; unitarias, integración y render real incluidos.
+
+Post-design check: PASS. No se requieren excepciones constitucionales.
+
+## Project Structure
+
+```text
+chroma_tv.py
+chromatv/
+├── __init__.py
+├── models.py
+├── geometry.py
+├── persistence.py
+├── renderer.py
+└── gui.py
+tests/
+├── test_geometry.py
+├── test_persistence.py
+├── test_sequencing.py
+└── test_renderer.py
+```
+
+**Structure Decision**: paquete único de aplicación. `chroma_tv.py` queda como
+entrypoint compatible; toda lógica comprobable vive fuera de Tkinter.
+
+## Complexity Tracking
+
+No hay violaciones. La separación en cinco módulos responde directamente a los
+límites entre UI, datos, geometría y trabajo multimedia.

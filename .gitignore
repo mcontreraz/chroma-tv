@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+*.egg-info/
+
+# Local agent/runtime state
+.agents/
+.DS_Store
+.idea/
+.vscode/
+
+# User media and generated outputs
+video/*.mp4
+output*.mp4
+cam*.mp4
+master.mp4
+*.part.mp4
+.chromatv-*/
+
+# Local application state
+config_vertices.json
+app_settings.json
