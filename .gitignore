@@ -9,3 +9,7 @@ assets/*.jpg
 .DS_Store
 __pycache__/
 .venv/
+
+# Estado local de la aplicación
+app_settings.json
+config_vertices.json
