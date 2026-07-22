@@ -6,25 +6,32 @@
 - `name`: string no vacío, único sin distinguir mayúsculas.
 - `background_name`: nombre informativo del archivo.
 - `background_size`: `[width, height]`, enteros positivos.
-- `vertices`: cuatro polígonos; cada uno tiene cuatro pares `[x, y]` finitos.
+- `vertices`: entre 1 y 12 polígonos; cada uno tiene cuatro pares `[x, y]` finitos.
 
 Estados: creado → modificado (dirty) → guardado; puede eliminarse excepto durante
 un render que use su snapshot.
 
 ## MasterEditSettings
 
-- `generate_master`: booleano.
 - `mode`: `sequential`, `custom` o `random`.
 - `interval_seconds`: número finito mayor que cero.
 - `custom_sequence`: lista no vacía de enteros 1–4.
 - `seed`: entero.
+- `transition`: `cut`, `crossfade`, `fade_black`, `wipe`, `slide`, `zoom_cross`
+  o `blur_cross`.
+- `transition_seconds`: número no negativo y menor que la toma.
+- `zoom_enabled`: booleano.
+- `zoom_percent`: número entre 0 y 50.
+- `video_behind_screen`: conserva detalles no verdes sobre el video cuando el
+  polígono contiene chroma suficiente.
+- `framing_padding_percent`: expansión del encuadre alrededor del polígono entre
+  0 y 200 antes de imponer la relación de aspecto de salida.
 
 ## RenderRequest
 
 - rutas de fondo, fuente y directorio de salida;
 - snapshot inmutable de `vertices`;
-- `MasterEditSettings`;
-- `output_mode`: `individual` o `master_only`;
+- `MasterEditSettings`; toda solicitud produce únicamente `master.mp4`;
 - política de reemplazo ya resuelta por la UI.
 
 ## RenderEvent

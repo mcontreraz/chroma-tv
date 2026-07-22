@@ -5,8 +5,8 @@
 ## Summary
 
 Transformar el prototipo lineal en una aplicación de escritorio por capas. Un
-canvas Tkinter presenta el primer frame compuesto, módulos puros validan y
-transforman la calibración, y un worker OpenCV genera cámaras o máster. FFmpeg
+canvas Tkinter presenta calibración y reproducción del máster, módulos puros
+validan geometría y efectos, y un worker OpenCV genera solo el máster. FFmpeg
 multiplexa el audio al final. Los perfiles y preferencias se guardan como JSON
 atómico; el batch reutiliza exactamente la misma solicitud por cada fuente.
 
@@ -30,7 +30,7 @@ ejemplo; memoria acotada a un frame compuesto y sus cuatro cuadrantes
 **Constraints**: UI nunca bloqueada por render, un worker a la vez, procesamiento
 offline, compatibilidad Python 3.8, salida transaccional
 
-**Scale/Scope**: cuatro superficies fijas, hasta 20 videos por lote verificado
+**Scale/Scope**: 1–12 superficies, hasta 20 videos por lote verificado
 
 ## Constitution Check
 
