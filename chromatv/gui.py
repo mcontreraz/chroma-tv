@@ -77,6 +77,37 @@ TRANSITION_NAMES = {value: key for key, value in TRANSITION_LABELS.items()}
 POINT_NAMES = ("TL", "TR", "BR", "BL")
 
 
+class CollapsibleSection(ttk.Frame):
+    """A dropdown/accordion section: a header button toggles a content frame.
+
+    The content frame is created lazily and packed/unpacked on toggle.
+    Use ``section.content`` as the parent for your widgets.
+    """
+
+    def __init__(self, parent, title: str, expanded: bool = True, **kwargs):
+        super().__init__(parent, **kwargs)
+        self._expanded = expanded
+        self.header = ttk.Button(
+            self, text=("%s  %s" % ("\u25BE" if expanded else "\u25B8", title)),
+            command=self.toggle,
+            style="Collapsible.TButton",
+        )
+        self.header.pack(fill="x")
+        self.content = ttk.Frame(self, padding=8)
+        if expanded:
+            self.content.pack(fill="x")
+
+    def toggle(self) -> None:
+        self._expanded = not self._expanded
+        arrow = "\u25BE" if self._expanded else "\u25B8"
+        title = self.header.cget("text").split("  ", 1)[-1]
+        self.header.configure(text="%s  %s" % (arrow, title))
+        if self._expanded:
+            self.content.pack(fill="x")
+        else:
+            self.content.pack_forget()
+
+
 class ChromaTVApp:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -303,11 +334,11 @@ class ChromaTVApp:
         self.canvas.bind("<FocusIn>", lambda _event: self._refresh_preview())
         self.canvas.bind("<ButtonPress-1>", self._canvas_focus, add="+")
 
-        profiles = ttk.LabelFrame(control_frame, text="Perfiles", padding=8)
+        profiles = CollapsibleSection(control_frame, "Perfiles", expanded=True)
         profiles.pack(fill="x", pady=(0, 7))
-        self.profile_combo = ttk.Combobox(profiles, textvariable=self.profile_var, state="readonly")
+        self.profile_combo = ttk.Combobox(profiles.content, textvariable=self.profile_var, state="readonly")
         self.profile_combo.pack(fill="x", pady=(0, 5))
-        profile_buttons = ttk.Frame(profiles)
+        profile_buttons = ttk.Frame(profiles.content)
         profile_buttons.pack(fill="x")
         for text, command in (
             ("Nuevo", self._new_profile),
@@ -320,9 +351,9 @@ class ChromaTVApp:
             button.pack(side="left", padx=2, pady=2)
             self.action_buttons.append(button)
 
-        geometry = ttk.LabelFrame(control_frame, text="Geometría", padding=8)
+        geometry = CollapsibleSection(control_frame, "Geometría", expanded=True)
         geometry.pack(fill="x", pady=(0, 7))
-        screen_row = ttk.Frame(geometry)
+        screen_row = ttk.Frame(geometry.content)
         screen_row.pack(fill="x", pady=(0, 5))
         ttk.Label(screen_row, text="Pantalla activa:").pack(side="left")
         self.screen_combo = ttk.Combobox(
@@ -331,7 +362,7 @@ class ChromaTVApp:
         self.screen_combo.pack(side="left", padx=6)
         self.screen_combo.bind("<<ComboboxSelected>>", lambda _event: self._screen_changed())
 
-        coords = ttk.Frame(geometry)
+        coords = ttk.Frame(geometry.content)
         coords.pack(fill="x")
         ttk.Label(coords, text="Punto").grid(row=0, column=0)
         ttk.Label(coords, text="X").grid(row=0, column=1)
@@ -344,7 +375,7 @@ class ChromaTVApp:
         apply_coords.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(5, 2))
         self.action_buttons.append(apply_coords)
 
-        transforms = ttk.Frame(geometry)
+        transforms = ttk.Frame(geometry.content)
         transforms.pack(fill="x", pady=(7, 0))
         self._transform_row(transforms, 0, "Mover X/Y", self.dx_var, self.dy_var, self._apply_move)
         self._single_transform_row(transforms, 1, "Escala %", self.scale_var, self._apply_scale)
@@ -353,7 +384,7 @@ class ChromaTVApp:
         reset.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(5, 0))
         self.action_buttons.append(reset)
         framing_reset = ttk.Button(
-            geometry, text="Restablecer encuadre activo", command=self._reset_framing
+            geometry.content, text="Restablecer encuadre activo", command=self._reset_framing
         )
         framing_reset.pack(fill="x", pady=(5, 0))
         self.action_buttons.append(framing_reset)
@@ -1904,6 +1935,7 @@ def main() -> None:
         style = ttk.Style(root)
         if "clam" in style.theme_names():
             style.theme_use("clam")
+        style.configure("Collapsible.TButton", font=("TkDefaultFont", 10, "bold"), padding=6)
     except tk.TclError:
         pass
     ChromaTVApp(root)
