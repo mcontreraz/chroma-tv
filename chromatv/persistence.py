@@ -8,7 +8,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .geometry import default_framing_rects, validate_framing_rects, validate_vertices
-from .models import CalibrationProfile, MasterEditSettings, FramingRect, freeze_vertices
+from .models import (
+    CalibrationProfile,
+    MasterEditSettings,
+    FramingRect,
+    LogoOverlay,
+    OverlaySettings,
+    TextOverlay,
+    freeze_vertices,
+)
 
 
 class AtomicJsonFile:
@@ -179,21 +187,85 @@ class CalibrationStore:
 
 
 class SettingsStore:
-    VERSION = 5
+    VERSION = 6
 
     def __init__(self, path: Path):
         self.file = AtomicJsonFile(path)
+
+    @staticmethod
+    def _text_overlay_from_dict(raw: Dict[str, Any]) -> TextOverlay:
+        color_raw = raw.get("color", [255, 255, 255])
+        color = tuple(int(c) for c in color_raw)
+        return TextOverlay(
+            text=str(raw.get("text", "")),
+            anchor=str(raw.get("anchor", "BL")),
+            font_scale=float(raw.get("font_scale", 1.0)),
+            color=color,
+            thickness=int(raw.get("thickness", 2)),
+            start_seconds=float(raw.get("start_seconds", 0.0)),
+            end_seconds=float(raw.get("end_seconds", 0.0)),
+        )
+
+    @staticmethod
+    def _logo_overlay_from_dict(raw: Dict[str, Any]) -> LogoOverlay:
+        return LogoOverlay(
+            path=str(raw.get("path", "")),
+            anchor=str(raw.get("anchor", "BR")),
+            scale_percent=float(raw.get("scale_percent", 100.0)),
+            opacity=float(raw.get("opacity", 1.0)),
+            padding=int(raw.get("padding", 10)),
+        )
+
+    @staticmethod
+    def _overlay_settings_from_dict(raw: Optional[Dict[str, Any]]) -> OverlaySettings:
+        if not raw:
+            return OverlaySettings()
+        items_raw = raw.get("text_items", [])
+        items = tuple(SettingsStore._text_overlay_from_dict(item) for item in items_raw)
+        logo_raw = raw.get("logo")
+        logo = SettingsStore._logo_overlay_from_dict(logo_raw) if logo_raw else None
+        return OverlaySettings(text_items=items, logo=logo)
+
+    @staticmethod
+    def _overlay_settings_to_dict(overlays: OverlaySettings) -> Dict[str, Any]:
+        return {
+            "text_items": [
+                {
+                    "text": item.text,
+                    "anchor": item.anchor,
+                    "font_scale": item.font_scale,
+                    "color": list(item.color),
+                    "thickness": item.thickness,
+                    "start_seconds": item.start_seconds,
+                    "end_seconds": item.end_seconds,
+                }
+                for item in overlays.text_items
+            ],
+            "logo": (
+                {
+                    "path": overlays.logo.path,
+                    "anchor": overlays.logo.anchor,
+                    "scale_percent": overlays.logo.scale_percent,
+                    "opacity": overlays.logo.opacity,
+                    "padding": overlays.logo.padding,
+                }
+                if overlays.logo is not None
+                else None
+            ),
+        }
 
     def load(self) -> MasterEditSettings:
         if not self.file.path.exists():
             return MasterEditSettings()
         raw = self.file.read()
-        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, self.VERSION):
+        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, self.VERSION):
             raise ValueError("Versión de preferencias no compatible.")
         pool_raw = raw.get("random_transition_pool")
         pool = tuple(pool_raw) if isinstance(pool_raw, (list, tuple)) else ()
         if not pool:
             pool = MasterEditSettings().random_transition_pool
+        overlays_raw = raw.get("overlays")
+        overlays = self._overlay_settings_from_dict(overlays_raw) if overlays_raw else OverlaySettings()
         settings = MasterEditSettings(
             mode=str(raw.get("mode", "sequential")),
             interval_seconds=float(raw.get("interval_seconds", 5.0)),
@@ -207,6 +279,7 @@ class SettingsStore:
             framing_padding_percent=float(raw.get("framing_padding_percent", 35.0)),
             random_transitions=bool(raw.get("random_transitions", False)),
             random_transition_pool=pool,
+            overlays=overlays,
         )
         settings.validate()
         return settings
@@ -228,5 +301,6 @@ class SettingsStore:
                 "framing_padding_percent": settings.framing_padding_percent,
                 "random_transitions": settings.random_transitions,
                 "random_transition_pool": list(settings.random_transition_pool),
+                "overlays": self._overlay_settings_to_dict(settings.overlays),
             }
         )
