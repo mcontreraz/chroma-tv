@@ -273,8 +273,10 @@ class ChromaTVApp:
         self.canvas.bind("<ButtonPress-1>", self._canvas_press)
         self.canvas.bind("<B1-Motion>", self._canvas_motion)
         self.canvas.bind("<ButtonRelease-1>", self._canvas_release)
-        self.canvas.bind("<Key-f>", lambda _event: self._toggle_edit_mode())
-        self.canvas.bind("<Key-F>", lambda _event: self._toggle_edit_mode())
+        self.canvas.bind("<Key-v>", lambda _event: self._set_edit_mode("vertices"))
+        self.canvas.bind("<Key-V>", lambda _event: self._set_edit_mode("vertices"))
+        self.canvas.bind("<Key-f>", lambda _event: self._set_edit_mode("framing"))
+        self.canvas.bind("<Key-F>", lambda _event: self._set_edit_mode("framing"))
         self.canvas.bind("<FocusIn>", lambda _event: self._refresh_preview())
         self.canvas.bind("<ButtonPress-1>", self._canvas_focus, add="+")
 
@@ -870,7 +872,7 @@ class ChromaTVApp:
                 )
                 if vertices_active and index == active:
                     self.canvas.create_text(cx + 10, cy - 10, text=POINT_NAMES[point_index], fill="white")
-        mode_label = "MODO: VÉRTICES (F)" if vertices_active else "MODO: ENCUADRE (F)"
+        mode_label = "MODO: VÉRTICES [V]" if vertices_active else "MODO: ENCUADRE [F]"
         mode_color = "#35e06f" if vertices_active else "#28d7ff"
         self.canvas.create_text(
             offset_x + 10,
@@ -880,6 +882,15 @@ class ChromaTVApp:
             anchor="nw",
             font=("TkDefaultFont", 13, "bold"),
         )
+        hint = "[V] vértices   [F] encuadre"
+        self.canvas.create_text(
+            offset_x + 12,
+            offset_y + 32,
+            text=hint,
+            fill="#cccccc",
+            anchor="nw",
+            font=("TkDefaultFont", 9),
+        )
 
     def _canvas_to_image(self, x: float, y: float) -> Tuple[float, float]:
         scale, offset_x, offset_y = self.canvas_transform
@@ -888,13 +899,17 @@ class ChromaTVApp:
     def _canvas_focus(self, _event) -> None:
         self.canvas.focus_set()
 
-    def _toggle_edit_mode(self) -> None:
+    def _set_edit_mode(self, mode: str) -> None:
         if self.busy_mode or self.master_preview_image is not None:
             return
-        self.edit_mode = "framing" if self.edit_mode == "vertices" else "vertices"
+        if mode not in ("vertices", "framing"):
+            return
+        if self.edit_mode == mode:
+            return
+        self.edit_mode = mode
         self._refresh_preview()
-        if self.edit_mode == "framing":
-            self.status_var.set("Modo encuadre (cyan). Presiona F para editar vértices verdes.")
+        if mode == "framing":
+            self.status_var.set("Modo encuadre (cyan). Presiona V para editar vértices verdes.")
         else:
             self.status_var.set("Modo vértices (verde TL/TR/BR/BL). Presiona F para encuadrar.")
 
