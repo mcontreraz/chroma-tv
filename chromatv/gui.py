@@ -358,6 +358,8 @@ class ChromaTVApp(
         self.canvas.bind("<Key-M>", lambda _event: self._set_edit_mode("marquee"))
         self.canvas.bind("<FocusIn>", lambda _event: self._refresh_preview())
         self.canvas.bind("<ButtonPress-1>", self._canvas_focus, add="+")
+        self.canvas.bind("<Tab>", lambda _event: self._cycle_screen(1))
+        self.canvas.bind("<Shift-Tab>", lambda _event: self._cycle_screen(-1))
 
         # --- profiles (accordion) ---
         profiles = CollapsibleSection(control_frame, "Perfiles", expanded=True)

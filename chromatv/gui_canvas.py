@@ -686,6 +686,18 @@ class CanvasMixin:
         self._sync_coordinate_fields()
         self._refresh_preview()
 
+    def _cycle_screen(self, direction: int) -> None:
+        """Move to the next (+1) or previous (-1) screen, wrapping around."""
+        if self.busy_mode or self.vertices is None:
+            return
+        count = len(self.vertices)
+        if count <= 1:
+            return
+        current = self.screen_var.get()
+        target = ((current - 1 + direction) % count) + 1
+        self.screen_var.set(target)
+        self._screen_changed()
+
     def _sync_coordinate_fields(self) -> None:
         if self.vertices is None:
             return
