@@ -208,7 +208,7 @@ class CalibrationStore:
 
 
 class SettingsStore:
-    VERSION = 8
+    VERSION = 9
 
     def __init__(self, path: Path):
         self.file = AtomicJsonFile(path)
@@ -305,7 +305,7 @@ class SettingsStore:
         if not self.file.path.exists():
             return MasterEditSettings()
         raw = self.file.read()
-        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, 6, 7, self.VERSION):
+        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, self.VERSION):
             raise ValueError("Versión de preferencias no compatible.")
         pool_raw = raw.get("random_transition_pool")
         pool = tuple(pool_raw) if isinstance(pool_raw, (list, tuple)) else ()
@@ -330,11 +330,15 @@ class SettingsStore:
             zoom_percent=float(raw.get("zoom_percent", 8.0)),
             video_behind_screen=bool(raw.get("video_behind_screen", True)),
             framing_padding_percent=float(raw.get("framing_padding_percent", 35.0)),
-            random_transitions=bool(raw.get("random_transitions", False)),
-            random_transition_pool=pool,
-            output_size=output_size,
-            overlays=overlays,
-        )
+                random_transitions=bool(raw.get("random_transitions", False)),
+                random_transition_pool=pool,
+                output_size=output_size,
+                ken_burns_enabled=bool(raw.get("ken_burns_enabled", False)),
+                ken_burns_zoom_start=float(raw.get("ken_burns_zoom_start", 1.0)),
+                ken_burns_zoom_end=float(raw.get("ken_burns_zoom_end", 1.05)),
+                ken_burns_seed=int(raw.get("ken_burns_seed", 42)),
+                overlays=overlays,
+            )
         settings.validate()
         return settings
 
@@ -356,6 +360,10 @@ class SettingsStore:
                 "random_transitions": settings.random_transitions,
                 "random_transition_pool": list(settings.random_transition_pool),
                 "output_size": list(settings.output_size),
+                "ken_burns_enabled": settings.ken_burns_enabled,
+                "ken_burns_zoom_start": settings.ken_burns_zoom_start,
+                "ken_burns_zoom_end": settings.ken_burns_zoom_end,
+                "ken_burns_seed": settings.ken_burns_seed,
                 "overlays": self._overlay_settings_to_dict(settings.overlays),
             }
         )

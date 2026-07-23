@@ -98,6 +98,8 @@ Latest verification before this handoff:
   and is independent of the background resolution.
 - Framing rectangles use the output aspect ratio so the rendered master is not
   distorted.
+- Ken Burns effect can be enabled on the master output: slow zoom and pan driven
+  by a seed, with the same behavior in preview and final render.
 - Video fitting currently fills the destination quadrilateral; aspect-preserving
   contain/cover modes are not yet implemented.
 - There is no packaged application bundle or installer.

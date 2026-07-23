@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import cv2
 
 from .geometry import camera_views, compose_frame, default_framing_rects, validate_vertices
+from .ken_burns import apply_ken_burns
 from .models import MasterEditSettings, RenderEvent, RenderRequest
 from .overlays import compose_overlays
 
@@ -290,6 +291,15 @@ class Renderer:
                 )
                 rendered = director.render(views, frame_index)
                 rendered = compose_overlays(rendered, request.master.overlays, frame_index, fps)
+                progress = frame_index / float(frame_count) if frame_count else 0.0
+                rendered = apply_ken_burns(
+                    rendered,
+                    progress,
+                    request.master.ken_burns_enabled,
+                    request.master.ken_burns_zoom_start,
+                    request.master.ken_burns_zoom_end,
+                    request.master.ken_burns_seed,
+                )
                 writers[names[0]].write(rendered)
                 frame_index += 1
                 if frame_count:

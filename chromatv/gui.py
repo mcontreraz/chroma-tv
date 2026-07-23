@@ -31,6 +31,7 @@ from .geometry import (
     validate_framing_rects,
     validate_vertices,
 )
+from .ken_burns import apply_ken_burns
 from .models import (
     ALL_TRANSITIONS,
     BatchItem,
@@ -195,6 +196,10 @@ class ChromaTVApp:
         )
         self.output_width_var = tk.StringVar(value=str(settings.output_size[0]))
         self.output_height_var = tk.StringVar(value=str(settings.output_size[1]))
+        self.ken_burns_enabled_var = tk.BooleanVar(value=settings.ken_burns_enabled)
+        self.ken_burns_zoom_start_var = tk.StringVar(value=str(settings.ken_burns_zoom_start))
+        self.ken_burns_zoom_end_var = tk.StringVar(value=str(settings.ken_burns_zoom_end))
+        self.ken_burns_seed_var = tk.StringVar(value=str(settings.ken_burns_seed))
         self.overlay_text_items: List[TextOverlay] = list(settings.overlays.text_items)
         self.overlay_logo_var = tk.StringVar(value=settings.overlays.logo.path if settings.overlays.logo else "")
         self.overlay_logo_anchor_var = tk.StringVar(
@@ -485,10 +490,33 @@ class ChromaTVApp:
         output_width_entry.bind("<FocusOut>", lambda _event: self._apply_output_size())
         output_height_entry.bind("<Return>", lambda _event: self._apply_output_size())
         output_height_entry.bind("<FocusOut>", lambda _event: self._apply_output_size())
+        ttk.Label(master, text="Ken Burns:").grid(
+            row=12, column=0, sticky="w", pady=2
+        )
+        ken_burns_frame = ttk.Frame(master)
+        ken_burns_frame.grid(row=12, column=1, sticky="ew", pady=2)
+        ttk.Checkbutton(
+            ken_burns_frame,
+            text="Activar",
+            variable=self.ken_burns_enabled_var,
+            command=self._refresh_preview,
+        ).pack(side="left")
+        ttk.Label(ken_burns_frame, text="Zoom:").pack(side="left", padx=(8, 2))
+        ken_burns_start_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_zoom_start_var, width=5)
+        ken_burns_start_entry.pack(side="left")
+        ttk.Label(ken_burns_frame, text="→").pack(side="left", padx=2)
+        ken_burns_end_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_zoom_end_var, width=5)
+        ken_burns_end_entry.pack(side="left")
+        ttk.Label(ken_burns_frame, text="Semilla:").pack(side="left", padx=(8, 2))
+        ken_burns_seed_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_seed_var, width=6)
+        ken_burns_seed_entry.pack(side="left")
+        for entry in (ken_burns_start_entry, ken_burns_end_entry, ken_burns_seed_entry):
+            entry.bind("<Return>", lambda _event: self._refresh_preview())
+            entry.bind("<FocusOut>", lambda _event: self._refresh_preview())
         master.columnconfigure(1, weight=1)
 
         preview_actions = ttk.Frame(master)
-        preview_actions.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        preview_actions.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.preview_master_button = ttk.Button(
             preview_actions, text="▶ Previsualizar máster", command=self._start_master_preview
         )
@@ -1000,6 +1028,7 @@ class ChromaTVApp:
                 fps = fps if fps > 0 else 30.0
                 director = MasterDirector(settings, fps, len(vertices))
                 frame_index = 0
+                total_frames = max(1, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
                 next_frame_at = time.monotonic()
                 try:
                     while not stop_event.is_set():
@@ -1020,6 +1049,15 @@ class ChromaTVApp:
                         )
                         image = director.render(views, frame_index)
                         image = compose_overlays(image, settings.overlays, frame_index, fps)
+                        progress = frame_index / float(total_frames)
+                        image = apply_ken_burns(
+                            image,
+                            progress,
+                            settings.ken_burns_enabled,
+                            settings.ken_burns_zoom_start,
+                            settings.ken_burns_zoom_end,
+                            settings.ken_burns_seed,
+                        )
                         camera = director.camera_for_frame(frame_index) + 1
                         self._queue_preview_item(
                             (generation, "frame", image, frame_index, fps, camera)
@@ -1894,6 +1932,10 @@ class ChromaTVApp:
                     int(self.output_width_var.get()) - int(self.output_width_var.get()) % 2,
                     int(self.output_height_var.get()) - int(self.output_height_var.get()) % 2,
                 ),
+                ken_burns_enabled=self.ken_burns_enabled_var.get(),
+                ken_burns_zoom_start=float(self.ken_burns_zoom_start_var.get()),
+                ken_burns_zoom_end=float(self.ken_burns_zoom_end_var.get()),
+                ken_burns_seed=int(self.ken_burns_seed_var.get()),
                 overlays=self._overlay_settings(),
             )
             settings.validate()
