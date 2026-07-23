@@ -103,16 +103,14 @@ class CanvasMixin:
             video_path = self.video_var.get()
             if not video_path:
                 raise ValueError("Selecciona un video.")
+            settings = self._master_settings()
+            background = self.background
+            vertices = self.vertices
             rects = self._normalize_framing_rects(self.framing_rects or ())
             self.framing_rects = rects
-            request = RenderRequest(
-                background_path=self.background_var.get(),
-                video_path=video_path,
-                output_dir="",
-                vertices=freeze_vertices(self.vertices),
-                master=self._master_settings(),
-                framing_rects=rects,
-            )
+            framing_rects = rects
+            if background is None or vertices is None:
+                raise ValueError("Carga un fondo y ajusta las pantallas.")
         except Exception as exc:
             messagebox.showerror("Previsualización", str(exc))
             return
@@ -123,7 +121,7 @@ class CanvasMixin:
         self.master_preview_stop_event = threading.Event()
         self.master_preview_image = None
         self.master_preview_index = 0
-        self.master_preview_fps = request.master.interval_seconds
+        self.master_preview_fps = settings.interval_seconds
         while True:
             try:
                 self.preview_frame_queue.get_nowait()
@@ -133,56 +131,61 @@ class CanvasMixin:
         generation = self.master_preview_generation
 
         def worker():
+            capture = cv2.VideoCapture(video_path)
+            if not capture.isOpened():
+                self._queue_preview_item((generation, "error", "No se pudo abrir el video."))
+                return
+            fps = float(capture.get(cv2.CAP_PROP_FPS)) or 30.0
+            fps = fps if fps > 0 else 30.0
+            director = MasterDirector(settings, fps, len(vertices))
+            frame_compositor = FrameCompositor(
+                background,
+                vertices,
+                preserve_screen_foreground=settings.video_behind_screen,
+            )
+            overlay_compositor = OverlayCompositor(settings.overlays)
+            frame_index = 0
+            total_frames = max(1, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
+            next_frame_at = time.monotonic()
             try:
-                director = request.master.create_director(request)
-                compositor = FrameCompositor(request, director)
-                overlay = OverlayCompositor(request.master.overlays)
-                capture = cv2.VideoCapture(video_path)
-                fps = capture.get(cv2.CAP_PROP_FPS) or self.video_fps or 30.0
-                stop_event = self.master_preview_stop_event
-                frame_index = 0
-                next_frame_at = 0.0
-                start_time = time.monotonic()
-                while True:
-                    if stop_event is not None and stop_event.is_set():
-                        break
-                    ok, source = capture.read()
+                while not self.master_preview_stop_event.is_set():
+                    ok, frame = capture.read()
                     if not ok:
+                        self._queue_preview_item((generation, "done", ""))
                         break
-                    try:
-                        source = compositor.prepare_source_frame(source)
-                        selected = director.frame_to_camera(frame_index)
-                        views = camera_views(source, request, director, compositor, frame_index)
-                        master = views.get(selected)
-                        if master is None:
-                            frame_index += 1
-                            next_frame_at += 1.0 / fps
-                            continue
-                        master = compose_master_output(
-                            master, request.master, frame_index,
-                            self.video_frame_count or int(capture.get(cv2.CAP_PROP_FRAME_COUNT)),
-                            fps, overlay,
-                        )
-                        if request.master.crt_scanlines_enabled or request.master.crt_glow_enabled or request.master.crt_curvature_enabled:
-                            master = apply_crt_effects(
-                                master, request.master.crt_scanlines_enabled,
-                                request.master.crt_scanlines_intensity,
-                                request.master.crt_glow_enabled,
-                                request.master.crt_glow_intensity,
-                                request.master.crt_curvature_enabled,
-                                request.master.crt_curvature_amount,
-                            )
-                    except Exception:
-                        frame_index += 1
-                        next_frame_at += 1.0 / fps
-                        continue
-                    camera = director.active_camera(frame_index)
+                    frame = apply_crt_effects(
+                        frame,
+                        settings.crt_scanlines_enabled,
+                        settings.crt_scanlines_intensity,
+                        settings.crt_glow_enabled,
+                        settings.crt_glow_intensity,
+                        settings.crt_curvature_enabled,
+                        settings.crt_curvature_amount,
+                    )
+                    composed = frame_compositor.compose(frame)
+                    views = camera_views(
+                        composed,
+                        framing_rects,
+                        settings.output_size,
+                        director.cameras_for_frame(frame_index),
+                    )
+                    image = compose_master_output(
+                        director.render(views, frame_index),
+                        settings,
+                        frame_index,
+                        total_frames,
+                        fps,
+                        overlay_compositor,
+                    )
+                    camera = director.camera_for_frame(frame_index) + 1
                     self._queue_preview_item(
-                        (generation, "frame", master, frame_index, fps, camera)
+                        (generation, "frame", image, frame_index, fps, camera)
                     )
                     frame_index += 1
                     next_frame_at += 1.0 / fps
-                    stop_event.wait(max(0.0, next_frame_at - time.monotonic()))
+                    self.master_preview_stop_event.wait(
+                        max(0.0, next_frame_at - time.monotonic())
+                    )
             except Exception as exc:
                 self._queue_preview_item((generation, "error", str(exc)))
             finally:
