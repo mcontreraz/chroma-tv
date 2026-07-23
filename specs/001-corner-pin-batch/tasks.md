@@ -81,6 +81,8 @@
   camera views required by the active cut or transition
 - [x] T046 Use the output aspect ratio while editing framing rectangles and
   automatically repair older mismatched rectangles before save/render
+- [x] T047 Add direct H.264 VideoToolbox encoding for final renders with audio,
+  preflight detection and automatic software fallback
 
 ## Dependencies & Execution Order
 

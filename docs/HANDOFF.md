@@ -1,8 +1,8 @@
 # ChromaTV Project Handoff
 
 **Last updated**: 2026-07-22 America/Santiago  
-**Branch**: `001-corner-pin-batch`  
-**Implementation version**: `3.3.0`
+**Branch**: `main`
+**Implementation version**: `3.4.0`
 
 ## Current outcome
 
@@ -26,7 +26,8 @@ The original chroma-only script has been replaced by a Tkinter application that:
   zoom and Ken Burns so its placement remains fixed on the final frame;
 - supports progressive zoom and seven transition styles;
 - preserves non-green CRT reflections above video on chroma surfaces;
-- retains source audio through FFmpeg AAC multiplexing;
+- retains source audio through FFmpeg AAC multiplexing and optionally encodes
+  H.264 directly with macOS VideoToolbox;
 - cancels safely and publishes output transactionally.
 
 ## Run and verify
@@ -39,7 +40,7 @@ cd /Users/marcoscontreras/Documents/projects/chroma-tv
 
 Latest verification before this handoff:
 
-- 81 automated tests passed, including profile schema migration, transparent-PNG
+- 85 automated tests passed, including profile schema migration, transparent-PNG
   validation, free marquee stretching, Ken Burns crop safety, fixed-overlay and
   prepared-compositor cache coverage.
 - Python compilation and `git diff --check` passed.
@@ -65,6 +66,9 @@ Latest verification before this handoff:
   least 15% of a polygon is detected as green.
 - Preview and render prepare geometry, chroma masks and resized overlay assets
   once per worker, and resize only camera views needed by the current edit.
+- `Render rápido (VideoToolbox)` affects only final generation. It is enabled by
+  default, checks hardware availability before starting and rerenders through
+  the compatible software path if the hardware encoder fails.
 - `Margen por defecto %` controls the contextual space used to *generate or
   reset* framing rectangles from the screen polygons; it no longer drives the
   cyan rectangle live. The cyan rectangle is the exact source crop used by

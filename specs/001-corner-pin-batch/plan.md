@@ -7,14 +7,16 @@
 Transformar el prototipo lineal en una aplicación de escritorio por capas. Un
 canvas Tkinter presenta calibración y reproducción del máster, módulos puros
 validan geometría y efectos, y un worker OpenCV genera solo el máster. FFmpeg
-multiplexa el audio al final. Los perfiles y preferencias se guardan como JSON
+codifica directamente con VideoToolbox e integra audio cuando está disponible,
+con fallback al escritor OpenCV y multiplexado posterior. Los perfiles se guardan como JSON
 atómico; el batch reutiliza exactamente la misma solicitud por cada fuente.
 
 ## Technical Context
 
 **Language/Version**: Python 3.8+
 
-**Primary Dependencies**: tkinter/ttk, OpenCV 4.8+, NumPy 1.24+, FFmpeg/ffprobe
+**Primary Dependencies**: tkinter/ttk, OpenCV 4.8+, NumPy 1.24+, FFmpeg/ffprobe,
+VideoToolbox opcional en macOS
 
 **Storage**: `config_vertices.json` para ruta de fondo, geometría y overlays de
 perfil; `app_settings.json` para las últimas preferencias del máster

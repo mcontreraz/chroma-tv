@@ -208,7 +208,7 @@ class CalibrationStore:
 
 
 class SettingsStore:
-    VERSION = 10
+    VERSION = 11
 
     def __init__(self, path: Path):
         self.file = AtomicJsonFile(path)
@@ -305,7 +305,7 @@ class SettingsStore:
         if not self.file.path.exists():
             return MasterEditSettings()
         raw = self.file.read()
-        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, self.VERSION):
+        if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, self.VERSION):
             raise ValueError("Versión de preferencias no compatible.")
         pool_raw = raw.get("random_transition_pool")
         pool = tuple(pool_raw) if isinstance(pool_raw, (list, tuple)) else ()
@@ -343,6 +343,7 @@ class SettingsStore:
                 crt_glow_intensity=float(raw.get("crt_glow_intensity", 0.3)),
                 crt_curvature_enabled=bool(raw.get("crt_curvature_enabled", False)),
                 crt_curvature_amount=float(raw.get("crt_curvature_amount", 0.05)),
+                fast_render_enabled=bool(raw.get("fast_render_enabled", True)),
                 overlays=overlays,
             )
         settings.validate()
@@ -376,6 +377,7 @@ class SettingsStore:
                 "crt_glow_intensity": settings.crt_glow_intensity,
                 "crt_curvature_enabled": settings.crt_curvature_enabled,
                 "crt_curvature_amount": settings.crt_curvature_amount,
+                "fast_render_enabled": settings.fast_render_enabled,
                 "overlays": self._overlay_settings_to_dict(settings.overlays),
             }
         )

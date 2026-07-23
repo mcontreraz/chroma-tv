@@ -49,6 +49,89 @@ class RenderCancelled(RuntimeError):
     pass
 
 
+class HardwareEncodingError(RuntimeError):
+    pass
+
+
+class FFmpegHardwareWriter:
+    """Stream BGR frames to FFmpeg for transactional VideoToolbox encoding."""
+
+    def __init__(self, command: Sequence[str]):
+        self.process = subprocess.Popen(
+            list(command),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+        )
+
+    def write(self, frame) -> None:
+        if self.process.stdin is None:
+            raise HardwareEncodingError("El encoder VideoToolbox ya está cerrado.")
+        try:
+            if not frame.flags["C_CONTIGUOUS"]:
+                frame = frame.copy()
+            pending = memoryview(frame).cast("B")
+            while pending:
+                written = self.process.stdin.write(pending)
+                if not written:
+                    raise BrokenPipeError("FFmpeg cerró la entrada de video.")
+                pending = pending[written:]
+        except (BrokenPipeError, OSError, ValueError) as exc:
+            detail = self._finish_after_failure()
+            raise HardwareEncodingError(
+                "VideoToolbox interrumpió la codificación: %s" % (detail or exc)
+            )
+
+    def close(self, cancel_event) -> None:
+        if self.process.stdin is not None:
+            self.process.stdin.close()
+            self.process.stdin = None
+        while self.process.poll() is None:
+            if cancel_event.is_set():
+                self.abort()
+                raise RenderCancelled("Render cancelado por el usuario.")
+            time.sleep(0.05)
+        detail = self._stderr()
+        if self.process.returncode:
+            raise HardwareEncodingError(
+                "VideoToolbox no pudo finalizar el video: %s" % detail
+            )
+
+    def abort(self) -> None:
+        if self.process.stdin is not None:
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
+            self.process.stdin = None
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+
+    def _finish_after_failure(self) -> str:
+        if self.process.stdin is not None:
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
+            self.process.stdin = None
+        try:
+            self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.abort()
+        return self._stderr()
+
+    def _stderr(self) -> str:
+        if self.process.stderr is None:
+            return ""
+        return self.process.stderr.read().decode("utf-8", errors="replace").strip()
+
+
 class MasterSequence:
     """Deterministic camera selection for every shot boundary."""
 
@@ -251,6 +334,7 @@ def video_frame_count(path: str) -> int:
 
 class Renderer:
     VIDEO_PROGRESS_WEIGHT = 90.0
+    _videotoolbox_support: Dict[str, bool] = {}
 
     def __init__(self, ffmpeg_path: Optional[str] = None):
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
@@ -259,12 +343,39 @@ class Renderer:
         request.master.validate()
         if not self.ffmpeg_path:
             raise RuntimeError("FFmpeg no está instalado o no está disponible en PATH.")
+        use_hardware = (
+            request.master.fast_render_enabled and self._video_toolbox_available()
+        )
+        if use_hardware:
+            try:
+                return self._run_pipeline(request, cancel_event, emit, use_hardware=True)
+            except HardwareEncodingError as exc:
+                self._check_cancel(cancel_event)
+                emit(
+                    RenderEvent(
+                        "status",
+                        message="VideoToolbox no disponible; reintentando por software: %s"
+                        % exc,
+                    )
+                )
+                emit(RenderEvent("progress", 0.0))
+        return self._run_pipeline(request, cancel_event, emit, use_hardware=False)
+
+    def _run_pipeline(
+        self,
+        request: RenderRequest,
+        cancel_event,
+        emit: EventCallback,
+        use_hardware: bool,
+    ) -> Tuple[str, ...]:
         output_dir = Path(request.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         temporary_dir = Path(tempfile.mkdtemp(prefix=".chromatv-", dir=str(output_dir)))
         capture = None
         writers: Dict[str, cv2.VideoWriter] = {}
         raw_paths: Dict[str, Path] = {}
+        hardware_writer: Optional[FFmpegHardwareWriter] = None
+        hardware_parts: Dict[str, Path] = {}
         try:
             self._check_cancel(cancel_event)
             background = cv2.imread(request.background_path, cv2.IMREAD_COLOR)
@@ -299,14 +410,23 @@ class Renderer:
                 fps = 30.0
             frame_count = max(0, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
             names = [sanitize_stem(request.video_path)]
-            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-            for name in names:
-                raw_path = temporary_dir / (name + ".video.mp4")
-                writer = cv2.VideoWriter(str(raw_path), fourcc, fps, output_size)
-                if not writer.isOpened():
-                    raise RuntimeError("No se pudo crear el escritor para %s." % name)
-                raw_paths[name] = raw_path
-                writers[name] = writer
+            if use_hardware:
+                name = names[0]
+                part_path = temporary_dir / (name + ".part.mp4")
+                command = self._hardware_encode_command(
+                    request.video_path, part_path, output_size, fps
+                )
+                hardware_writer = FFmpegHardwareWriter(command)
+                hardware_parts[name] = part_path
+            else:
+                fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+                for name in names:
+                    raw_path = temporary_dir / (name + ".video.mp4")
+                    writer = cv2.VideoWriter(str(raw_path), fourcc, fps, output_size)
+                    if not writer.isOpened():
+                        raise RuntimeError("No se pudo crear el escritor para %s." % name)
+                    raw_paths[name] = raw_path
+                    writers[name] = writer
 
             director = MasterDirector(request.master, fps, len(request.vertices))
             frame_compositor = FrameCompositor(
@@ -317,7 +437,12 @@ class Renderer:
             overlay_compositor = OverlayCompositor(request.master.overlays)
             frame_index = 0
             last_percent = -1
-            emit(RenderEvent("status", message="Componiendo video…"))
+            status = (
+                "Componiendo y codificando con VideoToolbox…"
+                if use_hardware
+                else "Componiendo video…"
+            )
+            emit(RenderEvent("status", message=status))
             while True:
                 self._check_cancel(cancel_event)
                 ok, frame = capture.read()
@@ -347,7 +472,10 @@ class Renderer:
                     fps,
                     overlay_compositor,
                 )
-                writers[names[0]].write(rendered)
+                if hardware_writer is not None:
+                    hardware_writer.write(rendered)
+                else:
+                    writers[names[0]].write(rendered)
                 frame_index += 1
                 if frame_count:
                     percent = int(frame_index * self.VIDEO_PROGRESS_WEIGHT / frame_count)
@@ -359,20 +487,25 @@ class Renderer:
 
             capture.release()
             capture = None
+            if hardware_writer is not None:
+                emit(RenderEvent("status", message="Finalizando video acelerado…"))
+                hardware_writer.close(cancel_event)
+                hardware_writer = None
             for writer in writers.values():
                 writer.release()
             writers.clear()
 
-            final_parts: Dict[str, Path] = {}
-            total = len(raw_paths)
-            for index, (name, raw_path) in enumerate(raw_paths.items(), 1):
-                self._check_cancel(cancel_event)
-                emit(RenderEvent("status", message="Integrando audio en %s…" % name))
-                part_path = temporary_dir / (name + ".part.mp4")
-                self._mux_audio(raw_path, request.video_path, part_path, cancel_event)
-                final_parts[name] = part_path
-                progress = self.VIDEO_PROGRESS_WEIGHT + (index / total) * (100 - self.VIDEO_PROGRESS_WEIGHT)
-                emit(RenderEvent("progress", progress))
+            final_parts: Dict[str, Path] = dict(hardware_parts)
+            if not use_hardware:
+                total = len(raw_paths)
+                for index, (name, raw_path) in enumerate(raw_paths.items(), 1):
+                    self._check_cancel(cancel_event)
+                    emit(RenderEvent("status", message="Integrando audio en %s…" % name))
+                    part_path = temporary_dir / (name + ".part.mp4")
+                    self._mux_audio(raw_path, request.video_path, part_path, cancel_event)
+                    final_parts[name] = part_path
+                    progress = self.VIDEO_PROGRESS_WEIGHT + (index / total) * (100 - self.VIDEO_PROGRESS_WEIGHT)
+                    emit(RenderEvent("progress", progress))
 
             published = self._publish_group(final_parts, output_dir)
             outputs = tuple(str(path) for path in published)
@@ -381,9 +514,96 @@ class Renderer:
         finally:
             if capture is not None:
                 capture.release()
+            if hardware_writer is not None:
+                hardware_writer.abort()
             for writer in writers.values():
                 writer.release()
             shutil.rmtree(temporary_dir, ignore_errors=True)
+
+    def _video_toolbox_available(self) -> bool:
+        key = str(self.ffmpeg_path)
+        if key in self._videotoolbox_support:
+            return self._videotoolbox_support[key]
+        command = [
+            str(self.ffmpeg_path),
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=64x64:rate=1",
+            "-frames:v",
+            "1",
+            "-c:v",
+            "h264_videotoolbox",
+            "-f",
+            "null",
+            "-",
+        ]
+        try:
+            result = subprocess.run(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+                check=False,
+            )
+            available = result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            available = False
+        if available:
+            self._videotoolbox_support[key] = True
+        else:
+            self._videotoolbox_support.pop(key, None)
+        return available
+
+    def _hardware_encode_command(
+        self,
+        source: str,
+        destination: Path,
+        output_size: Tuple[int, int],
+        fps: float,
+    ) -> List[str]:
+        width, height = output_size
+        bitrate = max(2_000_000, min(50_000_000, int(width * height * fps * 0.18)))
+        return [
+            str(self.ffmpeg_path),
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s:v",
+            "%dx%d" % (width, height),
+            "-r",
+            "%.6f" % fps,
+            "-i",
+            "pipe:0",
+            "-i",
+            source,
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0?",
+            "-c:v",
+            "h264_videotoolbox",
+            "-profile:v",
+            "high",
+            "-b:v",
+            str(bitrate),
+            "-prio_speed",
+            "1",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(destination),
+        ]
 
     def _mux_audio(self, raw_path: Path, source: str, destination: Path, cancel_event) -> None:
         command = [

@@ -5,13 +5,14 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import cv2
 import numpy as np
 
 from chromatv.geometry import default_vertices
 from chromatv.models import MasterEditSettings, RenderRequest
-from chromatv.renderer import RenderCancelled, Renderer
+from chromatv.renderer import HardwareEncodingError, RenderCancelled, Renderer
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is required")
@@ -65,6 +66,58 @@ class RendererTests(unittest.TestCase):
                 self.assertEqual(int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), 12)
                 capture.release()
             self.assertEqual(events[-1].kind, "completed")
+
+    def test_hardware_command_encodes_video_and_optional_source_audio(self):
+        renderer = Renderer(ffmpeg_path="/usr/local/bin/ffmpeg")
+
+        command = renderer._hardware_encode_command(
+            "/media/source.mp4", Path("/tmp/output.mp4"), (1920, 1080), 25.0
+        )
+
+        self.assertIn("h264_videotoolbox", command)
+        self.assertIn("bgr24", command)
+        self.assertIn("1:a:0?", command)
+        self.assertEqual(command[-1], "/tmp/output.mp4")
+
+    def test_hardware_failure_retries_software_pipeline(self):
+        renderer = Renderer(ffmpeg_path="ffmpeg")
+        renderer._video_toolbox_available = Mock(return_value=True)
+        renderer._run_pipeline = Mock(
+            side_effect=[HardwareEncodingError("encoder ocupado"), ("/out/video.mp4",)]
+        )
+        request = RenderRequest(
+            "/tmp/background.png",
+            "/tmp/video.mp4",
+            "/tmp/out",
+            default_vertices((128, 96)),
+            MasterEditSettings(fast_render_enabled=True),
+        )
+        events = []
+
+        outputs = renderer.run(request, threading.Event(), events.append)
+
+        self.assertEqual(outputs, ("/out/video.mp4",))
+        self.assertEqual(renderer._run_pipeline.call_count, 2)
+        self.assertTrue(renderer._run_pipeline.call_args_list[0].kwargs["use_hardware"])
+        self.assertFalse(renderer._run_pipeline.call_args_list[1].kwargs["use_hardware"])
+        self.assertTrue(any("reintentando por software" in event.message for event in events))
+
+    def test_disabled_fast_render_skips_hardware_probe(self):
+        renderer = Renderer(ffmpeg_path="ffmpeg")
+        renderer._video_toolbox_available = Mock(return_value=True)
+        renderer._run_pipeline = Mock(return_value=("/out/video.mp4",))
+        request = RenderRequest(
+            "/tmp/background.png",
+            "/tmp/video.mp4",
+            "/tmp/out",
+            default_vertices((128, 96)),
+            MasterEditSettings(fast_render_enabled=False),
+        )
+
+        renderer.run(request, threading.Event(), lambda _event: None)
+
+        renderer._video_toolbox_available.assert_not_called()
+        self.assertFalse(renderer._run_pipeline.call_args.kwargs["use_hardware"])
 
     def test_default_output_size_is_fixed_independent_of_background(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -209,6 +209,7 @@ class ChromaTVApp:
         self.crt_glow_intensity_var = tk.StringVar(value=str(settings.crt_glow_intensity))
         self.crt_curvature_enabled_var = tk.BooleanVar(value=settings.crt_curvature_enabled)
         self.crt_curvature_amount_var = tk.StringVar(value=str(settings.crt_curvature_amount))
+        self.fast_render_enabled_var = tk.BooleanVar(value=settings.fast_render_enabled)
         self.overlay_text_items: List[TextOverlay] = list(settings.overlays.text_items)
         self.overlay_logo_var = tk.StringVar(value=settings.overlays.logo.path if settings.overlays.logo else "")
         self.overlay_logo_anchor_var = tk.StringVar(
@@ -524,8 +525,14 @@ class ChromaTVApp:
             entry.bind("<FocusOut>", lambda _event: self._master_effect_changed())
         master.columnconfigure(1, weight=1)
 
+        ttk.Checkbutton(
+            master,
+            text="Render rápido (VideoToolbox; fallback automático)",
+            variable=self.fast_render_enabled_var,
+        ).grid(row=13, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
         preview_actions = ttk.Frame(master)
-        preview_actions.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        preview_actions.grid(row=14, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.preview_master_button = ttk.Button(
             preview_actions, text="▶ Previsualizar máster", command=self._start_master_preview
         )
@@ -2011,6 +2018,7 @@ class ChromaTVApp:
                 crt_glow_intensity=float(self.crt_glow_intensity_var.get()),
                 crt_curvature_enabled=self.crt_curvature_enabled_var.get(),
                 crt_curvature_amount=float(self.crt_curvature_amount_var.get()),
+                fast_render_enabled=self.fast_render_enabled_var.get(),
                 overlays=self._overlay_settings(),
             )
             settings.validate()

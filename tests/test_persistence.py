@@ -203,6 +203,15 @@ class PersistenceTests(unittest.TestCase):
             self.assertTrue(loaded.crt_curvature_enabled)
             self.assertEqual(loaded.crt_curvature_amount, 0.08)
 
+    def test_settings_fast_render_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SettingsStore(Path(directory) / "settings.json")
+            store.save(MasterEditSettings(fast_render_enabled=False))
+
+            loaded = store.load()
+
+            self.assertFalse(loaded.fast_render_enabled)
+
     def test_settings_legacy_without_output_size_defaults_to_hd(self):
         import json as _json
         with tempfile.TemporaryDirectory() as directory:

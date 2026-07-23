@@ -155,6 +155,7 @@ class MasterEditSettings:
     crt_glow_intensity: float = 0.3
     crt_curvature_enabled: bool = False
     crt_curvature_amount: float = 0.05
+    fast_render_enabled: bool = True
     overlays: OverlaySettings = field(default_factory=OverlaySettings)
 
     def validate(self) -> None:

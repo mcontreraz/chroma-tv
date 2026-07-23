@@ -65,6 +65,11 @@ Con `Video detrás del vidrio/reflejos`, el verde se reemplaza por video y los
 brillos no verdes del CRT vuelven a superponerse. La opción solo se aplica cuando
 la superficie contiene suficiente chroma para separar ambas capas.
 
+`Render rápido (VideoToolbox)` acelera únicamente la generación final en macOS
+y produce H.264 con audio AAC. Si el encoder de hardware no está disponible, el
+programa repite automáticamente el trabajo mediante el pipeline compatible por
+software; la previsualización no cambia.
+
 ## Pruebas
 
 ```bash

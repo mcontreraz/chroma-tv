@@ -92,8 +92,11 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 
 ### Media and persistence
 
-- OpenCV writes a temporary MPEG-4 video stream.
-- FFmpeg maps optional source audio and encodes it to AAC.
+- Final render prefers a direct raw-frame pipe to FFmpeg's
+  `h264_videotoolbox`, integrating optional AAC audio in the same process.
+- VideoToolbox is preflighted before each renderer session. If unavailable or
+  interrupted, the job restarts through the compatible OpenCV MPEG-4 stream and
+  FFmpeg audio-mux path.
 - Temporary outputs are moved into place only after success; previous outputs are
   backed up and restored if publication fails.
 - `config_vertices.json` stores profiles (absolute background path, vertices,
@@ -123,7 +126,8 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - Near image boundaries, an encuadre is shifted to remain within the photo, so
   its screen cannot always occupy the mathematically exact frame center. Editing
   also clamps and may shrink the rectangle to keep the output aspect ratio.
-- OpenCV rendering is CPU-bound and jobs are processed sequentially.
+- Frame composition remains CPU-bound and jobs are processed sequentially;
+  supported macOS systems offload final H.264 encoding to VideoToolbox.
 
 ## Revisit when
 
