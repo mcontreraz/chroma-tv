@@ -461,7 +461,7 @@ class FrameCompositor:
         for polygon in self.points:
             mask = np.zeros((height, width), dtype=np.uint8)
             cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 255)
-            self._masks.append(mask)
+
             restore_mask = None
             if chroma_mask is not None:
                 inside = mask > 0
@@ -476,6 +476,12 @@ class FrameCompositor:
                         non_green, np.ones((3, 3), dtype=np.uint8),
                     )
             self._restore_masks.append(restore_mask)
+
+            # Erode the projection mask by 1 px so the video stays strictly
+            # inside the polygon, away from green→non-green edge gradients
+            # that cause ghost borders.
+            mask = cv2.erode(mask, np.ones((3, 3), dtype=np.uint8))
+            self._masks.append(mask)
 
     def _perspective_matrices(self, frame_width: int, frame_height: int):
         source_size = (frame_width, frame_height)
