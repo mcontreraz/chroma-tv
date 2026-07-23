@@ -23,7 +23,7 @@ The original chroma-only script has been replaced by a Tkinter application that:
 - restores each profile's saved background path and its text/subscription, logo
   and freely resizable marquee overlays without storing video or output paths;
 - restricts marquee media to transparent PNGs and composites it after camera
-  zoom so its placement remains fixed on the final frame;
+  zoom and Ken Burns so its placement remains fixed on the final frame;
 - supports progressive zoom and seven transition styles;
 - preserves non-green CRT reflections above video on chroma surfaces;
 - retains source audio through FFmpeg AAC multiplexing;
@@ -39,8 +39,9 @@ cd /Users/marcoscontreras/Documents/projects/chroma-tv
 
 Latest verification before this handoff:
 
-- 52 automated tests passed, including profile schema migration, transparent-PNG
-  validation, free marquee stretching and zoom-independence coverage.
+- 81 automated tests passed, including profile schema migration, transparent-PNG
+  validation, free marquee stretching, Ken Burns crop safety, fixed-overlay and
+  prepared-compositor cache coverage.
 - Python compilation and `git diff --check` passed.
 - Chroma detection found four screens in `assets/background.png` and two in a
   synthetic fixture.
@@ -62,6 +63,8 @@ Latest verification before this handoff:
 - The right editor column scrolls; preview/render buttons may be below the fold.
 - `Video detrás del vidrio/reflejos` only restores foreground details when at
   least 15% of a polygon is detected as green.
+- Preview and render prepare geometry, chroma masks and resized overlay assets
+  once per worker, and resize only camera views needed by the current edit.
 - `Margen por defecto %` controls the contextual space used to *generate or
   reset* framing rectangles from the screen polygons; it no longer drives the
   cyan rectangle live. The cyan rectangle is the exact source crop used by
@@ -71,6 +74,8 @@ Latest verification before this handoff:
   changes only the shot, and both are persisted independently on the profile.
 - *Restablecer encuadre activo* regenerates the active screen's rectangle from
   its polygon using the default margin.
+- Existing encuadres created with the background aspect ratio are automatically
+  fitted to the configured output aspect ratio without discarding their center.
 - Profile files use schema version 3. Versions 1 and 2 migrate automatically;
   version 1 lacked background/overlay data and version 2 lacked the marquee.
   Missing fields remain empty until the profile is saved again.
@@ -98,6 +103,10 @@ Latest verification before this handoff:
   and is independent of the background resolution.
 - Framing rectangles use the output aspect ratio so the rendered master is not
   distorted.
+- Ken Burns effect can be enabled on the master output: slow zoom and pan driven
+  by a seed, with the same behavior in preview and final render.
+- CRT-style effects (scanlines, phosphor glow, curvature) can be applied to the
+  source video frames before compositing, so the background photo remains clean.
 - Video fitting currently fills the destination quadrilateral; aspect-preserving
   contain/cover modes are not yet implemented.
 - There is no packaged application bundle or installer.

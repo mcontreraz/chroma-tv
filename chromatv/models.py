@@ -145,6 +145,16 @@ class MasterEditSettings:
     random_transitions: bool = False
     random_transition_pool: Tuple[str, ...] = RANDOM_TRANSITION_POOL_DEFAULT
     output_size: Tuple[int, int] = (1920, 1080)
+    ken_burns_enabled: bool = False
+    ken_burns_zoom_start: float = 1.0
+    ken_burns_zoom_end: float = 1.05
+    ken_burns_seed: int = 42
+    crt_scanlines_enabled: bool = False
+    crt_scanlines_intensity: float = 0.3
+    crt_glow_enabled: bool = False
+    crt_glow_intensity: float = 0.3
+    crt_curvature_enabled: bool = False
+    crt_curvature_amount: float = 0.05
     overlays: OverlaySettings = field(default_factory=OverlaySettings)
 
     def validate(self) -> None:
@@ -173,6 +183,16 @@ class MasterEditSettings:
             raise ValueError("La resolución de salida debe ser al menos 2x2.")
         if out_w % 2 != 0 or out_h % 2 != 0:
             raise ValueError("La resolución de salida requiere dimensiones pares.")
+        if self.ken_burns_zoom_start < 1.0 or self.ken_burns_zoom_end < 1.0:
+            raise ValueError("El zoom de Ken Burns debe ser al menos 1.0 (sin zoom).")
+        if self.ken_burns_zoom_start > 2.0 or self.ken_burns_zoom_end > 2.0:
+            raise ValueError("El zoom de Ken Burns no puede superar 2.0.")
+        if not 0.0 <= self.crt_scanlines_intensity <= 1.0:
+            raise ValueError("La intensidad de scanlines debe estar entre 0 y 1.")
+        if not 0.0 <= self.crt_glow_intensity <= 1.0:
+            raise ValueError("La intensidad de glow debe estar entre 0 y 1.")
+        if not 0.0 <= self.crt_curvature_amount <= 0.5:
+            raise ValueError("La curvatura debe estar entre 0 y 0.5.")
         if self.random_transitions:
             if not 1 <= len(self.random_transition_pool) <= len(ALL_TRANSITIONS):
                 raise ValueError(

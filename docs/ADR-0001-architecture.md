@@ -53,6 +53,9 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - A screen is first filled by perspective projection. If the “video behind”
   option is enabled and enough chroma exists, non-green CRT details are restored
   above the projection to retain glass reflections and highlights.
+- Each preview/render worker prepares fixed homographies, polygon/chroma masks
+  and resized overlay assets once. Per-frame work reuses those caches and
+  materializes only the camera views required by the active cut or transition.
 - Each camera view derives from an aspect-correct crop around its screen polygon.
   A configurable margin controls surrounding context; the crop is resized to
   half-background output resolution and shown as a cyan guide in the editor.
@@ -60,8 +63,8 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
   custom and deterministic random selection; progressive zoom; cut, crossfade,
   fade-to-black, wipe, slide, zoom-cross and blur-cross transitions.
 - The freely positioned and stretched marquee accepts only alpha-channel PNGs.
-  Its normalized rectangle is composited after `MasterDirector`, so camera
-  selection, transitions and progressive zoom never transform it.
+  Its normalized rectangle is composited after `MasterDirector` and Ken Burns,
+  so camera selection, transitions and master motion never transform it.
 - Each screen has an independent, **editable** framing rectangle (the cyan
   guide). The editor exposes drag handles on the corners and body of the active
   screen's rectangle; corner dragging resizes while locking the output aspect
@@ -83,6 +86,9 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
   reset). This lets the operator choose the exact photograph region that becomes
   each master shot, while the locked output aspect ratio prevents distortion
   between calibration and rendering.
+- Framing edits use the configured output aspect ratio, not the background
+  aspect. Older mismatched rectangles are fitted around their existing center
+  and clamped to the photograph when loaded, saved or rendered.
 
 ### Media and persistence
 

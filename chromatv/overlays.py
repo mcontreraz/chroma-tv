@@ -1,6 +1,6 @@
 """Text, logo and fixed marquee overlays composited onto master frames."""
 
-from typing import Tuple
+from typing import Dict, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -61,44 +61,58 @@ def _load_transparent_png(path: str) -> np.ndarray:
     return image
 
 
-def compose_marquee(frame: np.ndarray, marquee: MarqueeOverlay) -> np.ndarray:
-    """Composite a freely stretched marquee in normalized frame coordinates."""
-    marquee.validate()
-    raw = _load_transparent_png(marquee.path)
-    frame_h, frame_w = frame.shape[:2]
-    x0 = int(round(marquee.x * frame_w))
-    y0 = int(round(marquee.y * frame_h))
-    x1 = int(round((marquee.x + marquee.width) * frame_w))
-    y1 = int(round((marquee.y + marquee.height) * frame_h))
-    x0, y0 = max(0, x0), max(0, y0)
-    x1, y1 = min(frame_w, x1), min(frame_h, y1)
-    if x1 <= x0 or y1 <= y0:
+PreparedOverlay = Tuple[int, int, int, int, np.ndarray, np.ndarray]
+
+
+def _blend_prepared(frame: np.ndarray, prepared: Optional[PreparedOverlay]) -> np.ndarray:
+    if prepared is None:
         return frame
-    resized = cv2.resize(raw, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
-    rgb = resized[:, :, :3].astype(np.float32)
-    alpha = resized[:, :, 3:4].astype(np.float32) / 255.0
+    x0, y0, x1, y1, rgb, alpha = prepared
     region = frame[y0:y1, x0:x1].astype(np.float32)
     frame[y0:y1, x0:x1] = (rgb * alpha + region * (1.0 - alpha)).astype(np.uint8)
     return frame
 
 
-def _draw_logo(frame: np.ndarray, logo: LogoOverlay) -> np.ndarray:
-    height, width = frame.shape[:2]
-    raw = _load_logo(logo.path)
+def _prepare_marquee(
+    frame_shape, marquee: MarqueeOverlay, raw: np.ndarray
+) -> Optional[PreparedOverlay]:
+    frame_h, frame_w = frame_shape[:2]
+    x0 = max(0, int(round(marquee.x * frame_w)))
+    y0 = max(0, int(round(marquee.y * frame_h)))
+    x1 = min(frame_w, int(round((marquee.x + marquee.width) * frame_w)))
+    y1 = min(frame_h, int(round((marquee.y + marquee.height) * frame_h)))
+    if x1 <= x0 or y1 <= y0:
+        return None
+    resized = cv2.resize(raw, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
+    rgb = resized[:, :, :3].astype(np.float32)
+    alpha = resized[:, :, 3:4].astype(np.float32) / 255.0
+    return x0, y0, x1, y1, rgb, alpha
+
+
+def compose_marquee(frame: np.ndarray, marquee: MarqueeOverlay) -> np.ndarray:
+    """Composite a freely stretched marquee in normalized frame coordinates."""
+    marquee.validate()
+    raw = _load_transparent_png(marquee.path)
+    return _blend_prepared(frame, _prepare_marquee(frame.shape, marquee, raw))
+
+
+def _prepare_logo(
+    frame_shape, logo: LogoOverlay, raw: np.ndarray
+) -> Optional[PreparedOverlay]:
+    height, width = frame_shape[:2]
     orig_h, orig_w = raw.shape[:2]
     new_w = max(2, int(round(orig_w * logo.scale_percent / 100.0)))
     new_h = max(2, int(round(orig_h * logo.scale_percent / 100.0)))
     resized = cv2.resize(raw, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
-    has_alpha = resized.ndim == 3 and resized.shape[2] == 4
-    if has_alpha:
+    if resized.ndim == 3 and resized.shape[2] == 4:
         alpha = resized[:, :, 3:4].astype(np.float32) / 255.0 * logo.opacity
         rgb = resized[:, :, :3]
     else:
         alpha = np.full((new_h, new_w, 1), logo.opacity, dtype=np.float32)
         rgb = resized
 
-    # Position
+
     pad = logo.padding
     if logo.anchor == "TL":
         x0, y0 = pad, pad
@@ -119,18 +133,64 @@ def _draw_logo(frame: np.ndarray, logo: LogoOverlay) -> np.ndarray:
     frame_x1 = min(width, x0 + new_w)
     frame_y1 = min(height, y0 + new_h)
     if frame_x1 <= frame_x0 or frame_y1 <= frame_y0:
-        return frame
+        return None
 
     logo_x0 = frame_x0 - x0
     logo_y0 = frame_y0 - y0
     logo_x1 = logo_x0 + (frame_x1 - frame_x0)
     logo_y1 = logo_y0 + (frame_y1 - frame_y0)
-    region = frame[frame_y0:frame_y1, frame_x0:frame_x1]
     alpha_region = alpha[logo_y0:logo_y1, logo_x0:logo_x1]
-    rgb_region = rgb[logo_y0:logo_y1, logo_x0:logo_x1]
-    blended = (rgb_region.astype(np.float32) * alpha_region + region.astype(np.float32) * (1.0 - alpha_region))
-    frame[frame_y0:frame_y1, frame_x0:frame_x1] = blended.astype(np.uint8)
-    return frame
+    rgb_region = rgb[logo_y0:logo_y1, logo_x0:logo_x1].astype(np.float32)
+    return frame_x0, frame_y0, frame_x1, frame_y1, rgb_region, alpha_region
+
+
+def _draw_logo(frame: np.ndarray, logo: LogoOverlay) -> np.ndarray:
+    raw = _load_logo(logo.path)
+    return _blend_prepared(frame, _prepare_logo(frame.shape, logo, raw))
+
+
+class OverlayCompositor:
+    """Compose fixed overlay assets without decoding or resizing them per frame."""
+
+    def __init__(self, settings: OverlaySettings):
+        settings.validate()
+        self.settings = settings
+        self._logo_raw = _load_logo(settings.logo.path) if settings.logo else None
+        self._marquee_raw = (
+            _load_transparent_png(settings.marquee.path) if settings.marquee else None
+        )
+        self._prepared: Dict[
+            Tuple[int, int], Tuple[Optional[PreparedOverlay], Optional[PreparedOverlay]]
+        ] = {}
+
+    def _assets_for(self, frame: np.ndarray):
+        key = frame.shape[:2]
+        if key not in self._prepared:
+            logo = (
+                _prepare_logo(frame.shape, self.settings.logo, self._logo_raw)
+                if self.settings.logo is not None and self._logo_raw is not None
+                else None
+            )
+            marquee = (
+                _prepare_marquee(frame.shape, self.settings.marquee, self._marquee_raw)
+                if self.settings.marquee is not None and self._marquee_raw is not None
+                else None
+            )
+            self._prepared[key] = logo, marquee
+        return self._prepared[key]
+
+    def compose(self, frame: np.ndarray, frame_index: int, fps: float) -> np.ndarray:
+        seconds = frame_index / fps if fps > 0 else 0.0
+        for item in self.settings.text_items:
+            if item.end_seconds > 0 and seconds > item.end_seconds:
+                continue
+            if seconds < item.start_seconds:
+                continue
+            _draw_text(frame, item)
+        logo, marquee = self._assets_for(frame)
+        _blend_prepared(frame, logo)
+        _blend_prepared(frame, marquee)
+        return frame
 
 
 def compose_overlays(
@@ -145,15 +205,4 @@ def compose_overlays(
     """
     if settings.is_empty:
         return frame
-    seconds = frame_index / fps if fps > 0 else 0.0
-    for item in settings.text_items:
-        if item.end_seconds > 0 and seconds > item.end_seconds:
-            continue
-        if seconds < item.start_seconds:
-            continue
-        _draw_text(frame, item)
-    if settings.logo is not None:
-        _draw_logo(frame, settings.logo)
-    if settings.marquee is not None:
-        compose_marquee(frame, settings.marquee)
-    return frame
+    return OverlayCompositor(settings).compose(frame, frame_index, fps)

@@ -167,6 +167,42 @@ class PersistenceTests(unittest.TestCase):
             loaded = store.load()
             self.assertEqual(loaded.output_size, (1280, 720))
 
+    def test_settings_ken_burns_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SettingsStore(Path(directory) / "settings.json")
+            expected = MasterEditSettings(
+                ken_burns_enabled=True,
+                ken_burns_zoom_start=1.0,
+                ken_burns_zoom_end=1.08,
+                ken_burns_seed=7,
+            )
+            store.save(expected)
+            loaded = store.load()
+            self.assertTrue(loaded.ken_burns_enabled)
+            self.assertEqual(loaded.ken_burns_zoom_start, 1.0)
+            self.assertEqual(loaded.ken_burns_zoom_end, 1.08)
+            self.assertEqual(loaded.ken_burns_seed, 7)
+
+    def test_settings_crt_effects_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SettingsStore(Path(directory) / "settings.json")
+            expected = MasterEditSettings(
+                crt_scanlines_enabled=True,
+                crt_scanlines_intensity=0.5,
+                crt_glow_enabled=True,
+                crt_glow_intensity=0.4,
+                crt_curvature_enabled=True,
+                crt_curvature_amount=0.08,
+            )
+            store.save(expected)
+            loaded = store.load()
+            self.assertTrue(loaded.crt_scanlines_enabled)
+            self.assertEqual(loaded.crt_scanlines_intensity, 0.5)
+            self.assertTrue(loaded.crt_glow_enabled)
+            self.assertEqual(loaded.crt_glow_intensity, 0.4)
+            self.assertTrue(loaded.crt_curvature_enabled)
+            self.assertEqual(loaded.crt_curvature_amount, 0.08)
+
     def test_settings_legacy_without_output_size_defaults_to_hd(self):
         import json as _json
         with tempfile.TemporaryDirectory() as directory:

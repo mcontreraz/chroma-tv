@@ -13,12 +13,36 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import cv2
 
-from .geometry import camera_views, compose_frame, default_framing_rects, validate_vertices
+from .crt_effects import apply_crt_effects
+from .geometry import FrameCompositor, camera_views, default_framing_rects, validate_vertices
+from .ken_burns import apply_ken_burns
 from .models import MasterEditSettings, RenderEvent, RenderRequest
-from .overlays import compose_overlays
+from .overlays import OverlayCompositor
 
 
 EventCallback = Callable[[RenderEvent], None]
+
+
+def compose_master_output(
+    frame,
+    settings: MasterEditSettings,
+    frame_index: int,
+    frame_count: int,
+    fps: float,
+    overlay_compositor: Optional[OverlayCompositor] = None,
+):
+    """Apply whole-master motion, then fixed overlays, identically everywhere."""
+    progress = frame_index / float(frame_count - 1) if frame_count > 1 else 0.0
+    result = apply_ken_burns(
+        frame,
+        progress,
+        settings.ken_burns_enabled,
+        settings.ken_burns_zoom_start,
+        settings.ken_burns_zoom_end,
+        settings.ken_burns_seed,
+    )
+    compositor = overlay_compositor or OverlayCompositor(settings.overlays)
+    return compositor.compose(result, frame_index, fps)
 
 
 class RenderCancelled(RuntimeError):
@@ -97,6 +121,22 @@ class MasterDirector:
         while len(self._transition_table) <= shot:
             self._transition_table.append(self._random.choice(self._random_pool))
         return self._transition_table[shot]
+
+    def cameras_for_frame(self, frame_index: int) -> Tuple[int, ...]:
+        """Return only the camera views needed to render this frame."""
+        shot = frame_index // self.interval_frames
+        local_frame = frame_index % self.interval_frames
+        current = self.sequence.camera_for_shot(shot)
+        transition = self.transition_for_shot(shot)
+        transition_frames = (
+            0
+            if self._random_transitions and transition == "cut"
+            else self.transition_frames
+        )
+        if shot == 0 or transition == "cut" or local_frame >= transition_frames:
+            return (current,)
+        previous = self.sequence.camera_for_shot(shot - 1)
+        return (current,) if previous == current else (previous, current)
 
     def render(self, views, frame_index: int):
         shot = frame_index // self.interval_frames
@@ -269,6 +309,12 @@ class Renderer:
                 writers[name] = writer
 
             director = MasterDirector(request.master, fps, len(request.vertices))
+            frame_compositor = FrameCompositor(
+                background,
+                request.vertices,
+                preserve_screen_foreground=request.master.video_behind_screen,
+            )
+            overlay_compositor = OverlayCompositor(request.master.overlays)
             frame_index = 0
             last_percent = -1
             emit(RenderEvent("status", message="Componiendo video…"))
@@ -277,19 +323,30 @@ class Renderer:
                 ok, frame = capture.read()
                 if not ok:
                     break
-                composed = compose_frame(
-                    background,
+                frame = apply_crt_effects(
                     frame,
-                    request.vertices,
-                    preserve_screen_foreground=request.master.video_behind_screen,
+                    request.master.crt_scanlines_enabled,
+                    request.master.crt_scanlines_intensity,
+                    request.master.crt_glow_enabled,
+                    request.master.crt_glow_intensity,
+                    request.master.crt_curvature_enabled,
+                    request.master.crt_curvature_amount,
                 )
+                composed = frame_compositor.compose(frame)
                 views = camera_views(
                     composed,
                     framing_rects,
                     output_size,
+                    director.cameras_for_frame(frame_index),
                 )
-                rendered = director.render(views, frame_index)
-                rendered = compose_overlays(rendered, request.master.overlays, frame_index, fps)
+                rendered = compose_master_output(
+                    director.render(views, frame_index),
+                    request.master,
+                    frame_index,
+                    frame_count,
+                    fps,
+                    overlay_compositor,
+                )
                 writers[names[0]].write(rendered)
                 frame_index += 1
                 if frame_count:

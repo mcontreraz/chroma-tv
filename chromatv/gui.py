@@ -14,11 +14,13 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .geometry import (
+    FrameCompositor,
     camera_views,
     compose_frame,
     default_framing_rects,
     default_vertices,
     detect_chroma_screens,
+    fit_rect_to_aspect,
     normalize_rect,
     point_in_polygon,
     replace_point,
@@ -31,6 +33,7 @@ from .geometry import (
     validate_framing_rects,
     validate_vertices,
 )
+from .crt_effects import apply_crt_effects
 from .models import (
     ALL_TRANSITIONS,
     BatchItem,
@@ -49,12 +52,13 @@ from .models import (
     freeze_vertices,
 )
 from .persistence import CalibrationStore, SettingsStore
-from .overlays import compose_marquee, compose_overlays
+from .overlays import OverlayCompositor, compose_marquee
 from .renderer import (
     MasterDirector,
     RenderCancelled,
     Renderer,
     allocate_batch_destinations,
+    compose_master_output,
     output_filename,
     video_frame_count,
 )
@@ -195,6 +199,16 @@ class ChromaTVApp:
         )
         self.output_width_var = tk.StringVar(value=str(settings.output_size[0]))
         self.output_height_var = tk.StringVar(value=str(settings.output_size[1]))
+        self.ken_burns_enabled_var = tk.BooleanVar(value=settings.ken_burns_enabled)
+        self.ken_burns_zoom_start_var = tk.StringVar(value=str(settings.ken_burns_zoom_start))
+        self.ken_burns_zoom_end_var = tk.StringVar(value=str(settings.ken_burns_zoom_end))
+        self.ken_burns_seed_var = tk.StringVar(value=str(settings.ken_burns_seed))
+        self.crt_scanlines_enabled_var = tk.BooleanVar(value=settings.crt_scanlines_enabled)
+        self.crt_scanlines_intensity_var = tk.StringVar(value=str(settings.crt_scanlines_intensity))
+        self.crt_glow_enabled_var = tk.BooleanVar(value=settings.crt_glow_enabled)
+        self.crt_glow_intensity_var = tk.StringVar(value=str(settings.crt_glow_intensity))
+        self.crt_curvature_enabled_var = tk.BooleanVar(value=settings.crt_curvature_enabled)
+        self.crt_curvature_amount_var = tk.StringVar(value=str(settings.crt_curvature_amount))
         self.overlay_text_items: List[TextOverlay] = list(settings.overlays.text_items)
         self.overlay_logo_var = tk.StringVar(value=settings.overlays.logo.path if settings.overlays.logo else "")
         self.overlay_logo_anchor_var = tk.StringVar(
@@ -485,10 +499,33 @@ class ChromaTVApp:
         output_width_entry.bind("<FocusOut>", lambda _event: self._apply_output_size())
         output_height_entry.bind("<Return>", lambda _event: self._apply_output_size())
         output_height_entry.bind("<FocusOut>", lambda _event: self._apply_output_size())
+        ttk.Label(master, text="Ken Burns:").grid(
+            row=12, column=0, sticky="w", pady=2
+        )
+        ken_burns_frame = ttk.Frame(master)
+        ken_burns_frame.grid(row=12, column=1, sticky="ew", pady=2)
+        ttk.Checkbutton(
+            ken_burns_frame,
+            text="Activar",
+            variable=self.ken_burns_enabled_var,
+            command=self._master_effect_changed,
+        ).pack(side="left")
+        ttk.Label(ken_burns_frame, text="Zoom:").pack(side="left", padx=(8, 2))
+        ken_burns_start_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_zoom_start_var, width=5)
+        ken_burns_start_entry.pack(side="left")
+        ttk.Label(ken_burns_frame, text="→").pack(side="left", padx=2)
+        ken_burns_end_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_zoom_end_var, width=5)
+        ken_burns_end_entry.pack(side="left")
+        ttk.Label(ken_burns_frame, text="Semilla:").pack(side="left", padx=(8, 2))
+        ken_burns_seed_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_seed_var, width=6)
+        ken_burns_seed_entry.pack(side="left")
+        for entry in (ken_burns_start_entry, ken_burns_end_entry, ken_burns_seed_entry):
+            entry.bind("<Return>", lambda _event: self._master_effect_changed())
+            entry.bind("<FocusOut>", lambda _event: self._master_effect_changed())
         master.columnconfigure(1, weight=1)
 
         preview_actions = ttk.Frame(master)
-        preview_actions.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        preview_actions.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.preview_master_button = ttk.Button(
             preview_actions, text="▶ Previsualizar máster", command=self._start_master_preview
         )
@@ -498,6 +535,39 @@ class ChromaTVApp:
         )
         self.stop_preview_button.pack(side="left", padx=(5, 0))
         self.action_buttons.append(self.preview_master_button)
+
+        crt = CollapsibleSection(control_frame, "Efectos CRT (solo videos)", expanded=False)
+        crt.pack(fill="x", pady=(0, 7))
+        ttk.Checkbutton(
+            crt.content,
+            text="Scanlines",
+            variable=self.crt_scanlines_enabled_var,
+            command=self._master_effect_changed,
+        ).grid(row=0, column=0, sticky="w")
+        ttk.Label(crt.content, text="Intensidad:").grid(row=0, column=1, sticky="w", padx=(8, 2))
+        crt_scanlines_entry = ttk.Entry(crt.content, textvariable=self.crt_scanlines_intensity_var, width=5)
+        crt_scanlines_entry.grid(row=0, column=2, sticky="w")
+        ttk.Checkbutton(
+            crt.content,
+            text="Glow / phosphor",
+            variable=self.crt_glow_enabled_var,
+            command=self._master_effect_changed,
+        ).grid(row=1, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(crt.content, text="Intensidad:").grid(row=1, column=1, sticky="w", padx=(8, 2), pady=(4, 0))
+        crt_glow_entry = ttk.Entry(crt.content, textvariable=self.crt_glow_intensity_var, width=5)
+        crt_glow_entry.grid(row=1, column=2, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(
+            crt.content,
+            text="Curvatura",
+            variable=self.crt_curvature_enabled_var,
+            command=self._master_effect_changed,
+        ).grid(row=2, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(crt.content, text="Cantidad:").grid(row=2, column=1, sticky="w", padx=(8, 2), pady=(4, 0))
+        crt_curvature_entry = ttk.Entry(crt.content, textvariable=self.crt_curvature_amount_var, width=5)
+        crt_curvature_entry.grid(row=2, column=2, sticky="w", pady=(4, 0))
+        for entry in (crt_scanlines_entry, crt_glow_entry, crt_curvature_entry):
+            entry.bind("<Return>", lambda _event: self._master_effect_changed())
+            entry.bind("<FocusOut>", lambda _event: self._master_effect_changed())
 
         actions = ttk.Frame(control_frame)
         actions.pack(fill="x")
@@ -999,7 +1069,14 @@ class ChromaTVApp:
                 fps = float(capture.get(cv2.CAP_PROP_FPS)) or 30.0
                 fps = fps if fps > 0 else 30.0
                 director = MasterDirector(settings, fps, len(vertices))
+                frame_compositor = FrameCompositor(
+                    background,
+                    vertices,
+                    preserve_screen_foreground=settings.video_behind_screen,
+                )
+                overlay_compositor = OverlayCompositor(settings.overlays)
                 frame_index = 0
+                total_frames = max(1, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
                 next_frame_at = time.monotonic()
                 try:
                     while not stop_event.is_set():
@@ -1007,19 +1084,30 @@ class ChromaTVApp:
                         if not ok:
                             self._queue_preview_item((generation, "done", ""))
                             break
-                        composed = compose_frame(
-                            background,
+                        frame = apply_crt_effects(
                             frame,
-                            vertices,
-                            preserve_screen_foreground=settings.video_behind_screen,
+                            settings.crt_scanlines_enabled,
+                            settings.crt_scanlines_intensity,
+                            settings.crt_glow_enabled,
+                            settings.crt_glow_intensity,
+                            settings.crt_curvature_enabled,
+                            settings.crt_curvature_amount,
                         )
+                        composed = frame_compositor.compose(frame)
                         views = camera_views(
                             composed,
                             framing_rects,
                             settings.output_size,
+                            director.cameras_for_frame(frame_index),
                         )
-                        image = director.render(views, frame_index)
-                        image = compose_overlays(image, settings.overlays, frame_index, fps)
+                        image = compose_master_output(
+                            director.render(views, frame_index),
+                            settings,
+                            frame_index,
+                            total_frames,
+                            fps,
+                            overlay_compositor,
+                        )
                         camera = director.camera_for_frame(frame_index) + 1
                         self._queue_preview_item(
                             (generation, "frame", image, frame_index, fps, camera)
@@ -1142,6 +1230,7 @@ class ChromaTVApp:
                     image = compose_marquee(image.copy(), marquee)
             except ValueError:
                 pass
+
         canvas_w = max(2, self.canvas.winfo_width())
         canvas_h = max(2, self.canvas.winfo_height())
         image_h, image_w = image.shape[:2]
@@ -1267,21 +1356,28 @@ class ChromaTVApp:
             mode_label, mode_color = "MODO: MARQUEE [M]", "#ffbf2f"
         self.canvas.create_text(
             offset_x + 10,
-            offset_y + 10,
+            offset_y + shown_h - 30,
             text=mode_label,
             fill=mode_color,
-            anchor="nw",
+            anchor="sw",
             font=("TkDefaultFont", 13, "bold"),
         )
         hint = "[V] vértices   [F] encuadre   [M] marquee"
         self.canvas.create_text(
             offset_x + 12,
-            offset_y + 32,
+            offset_y + shown_h - 10,
             text=hint,
             fill="#cccccc",
-            anchor="nw",
+            anchor="sw",
             font=("TkDefaultFont", 9),
         )
+
+    def _master_effect_changed(self) -> None:
+        """Restart an active preview so its immutable worker settings are refreshed."""
+        if self.master_preview_running:
+            self._start_master_preview()
+        else:
+            self._refresh_preview()
 
     def _canvas_to_image(self, x: float, y: float) -> Tuple[float, float]:
         scale, offset_x, offset_y = self.canvas_transform
@@ -1406,7 +1502,8 @@ class ChromaTVApp:
             return
         point = self._canvas_to_image(event.x, event.y)
         size = (self.background.shape[1], self.background.shape[0])
-        aspect = size[0] / float(size[1])
+        out_w, out_h = self._output_size()
+        aspect = out_w / float(out_h)
         if self.drag_mode in ("marquee_corner", "marquee_body"):
             marquee = self.drag_marquee_start
             if marquee is None:
@@ -1591,7 +1688,14 @@ class ChromaTVApp:
         width, height = self._background_size()
         out_w, out_h = self._output_size()
         aspect = out_w / float(out_h)
-        return validate_framing_rects(rects, (width, height), aspect, len(self.vertices))
+        if len(rects) != len(self.vertices):
+            raise ValueError("Debe existir un encuadre por cada pantalla.")
+        fitted = tuple(
+            fit_rect_to_aspect(rect, (width, height), aspect) for rect in rects
+        )
+        return validate_framing_rects(
+            fitted, (width, height), aspect, len(self.vertices)
+        )
 
     def _init_framing_rects(self) -> None:
         self.framing_rects = self._derive_default_rects()
@@ -1723,8 +1827,7 @@ class ChromaTVApp:
         self.active_profile_id = profile.id
         self.vertices = profile.vertices
         try:
-            self._normalize_framing_rects(profile.framing_rects)
-            self.framing_rects = profile.framing_rects
+            self.framing_rects = self._normalize_framing_rects(profile.framing_rects)
         except ValueError:
             self._init_framing_rects()
         self._apply_overlay_settings(profile.overlays)
@@ -1743,13 +1846,15 @@ class ChromaTVApp:
         if active is None:
             return self._save_profile_as()
         try:
+            normalized_rects = self._normalize_framing_rects(self.framing_rects or ())
+            self.framing_rects = normalized_rects
             updated = CalibrationProfile(
                 id=active.id,
                 name=active.name,
                 background_name=Path(self.background_var.get()).name,
                 background_size=self._background_size(),
                 vertices=freeze_vertices(validate_vertices(self.vertices, self._background_size())),
-                framing_rects=self._normalize_framing_rects(self.framing_rects or ()),
+                framing_rects=normalized_rects,
                 background_path=str(Path(self.background_var.get()).expanduser().resolve()),
                 overlays=self._overlay_settings(),
             )
@@ -1777,12 +1882,14 @@ class ChromaTVApp:
             return False
         try:
             out_w, out_h = self._output_size()
+            normalized_rects = self._normalize_framing_rects(self.framing_rects or ())
+            self.framing_rects = normalized_rects
             profile = self.profile_store.new_profile(
                 name,
                 Path(self.background_var.get()).name,
                 self._background_size(),
                 self.vertices,
-                self.framing_rects,
+                normalized_rects,
                 background_path=str(Path(self.background_var.get()).expanduser().resolve()),
                 overlays=self._overlay_settings(),
                 aspect_ratio=out_w / float(out_h),
@@ -1869,7 +1976,7 @@ class ChromaTVApp:
             self._init_framing_rects()
             return
         try:
-            self._normalize_framing_rects(self.framing_rects)
+            self.framing_rects = self._normalize_framing_rects(self.framing_rects)
         except ValueError:
             self._init_framing_rects()
         self._refresh_preview()
@@ -1894,6 +2001,16 @@ class ChromaTVApp:
                     int(self.output_width_var.get()) - int(self.output_width_var.get()) % 2,
                     int(self.output_height_var.get()) - int(self.output_height_var.get()) % 2,
                 ),
+                ken_burns_enabled=self.ken_burns_enabled_var.get(),
+                ken_burns_zoom_start=float(self.ken_burns_zoom_start_var.get()),
+                ken_burns_zoom_end=float(self.ken_burns_zoom_end_var.get()),
+                ken_burns_seed=int(self.ken_burns_seed_var.get()),
+                crt_scanlines_enabled=self.crt_scanlines_enabled_var.get(),
+                crt_scanlines_intensity=float(self.crt_scanlines_intensity_var.get()),
+                crt_glow_enabled=self.crt_glow_enabled_var.get(),
+                crt_glow_intensity=float(self.crt_glow_intensity_var.get()),
+                crt_curvature_enabled=self.crt_curvature_enabled_var.get(),
+                crt_curvature_amount=float(self.crt_curvature_amount_var.get()),
                 overlays=self._overlay_settings(),
             )
             settings.validate()
@@ -1914,6 +2031,7 @@ class ChromaTVApp:
             raise ValueError("Selecciona una carpeta de salida.")
         validate_vertices(self.vertices, self._background_size())
         rects = self._normalize_framing_rects(self.framing_rects or ())
+        self.framing_rects = rects
         return RenderRequest(
             background_path=self.background_var.get(),
             video_path=video_path,
