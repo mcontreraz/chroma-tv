@@ -136,6 +136,7 @@ class ChromaTVApp(
         self.global_progress = tk.DoubleVar()
         self.detect_chroma_var = tk.BooleanVar(value=True)
         self.screen_count_var = tk.IntVar(value=4)
+        self.screen_var = tk.IntVar(value=1)
 
         # --- Tk variables: master edit ---
         self.mode_var = tk.StringVar(value=MODE_NAMES.get(settings.mode, "Secuencial"))
@@ -397,12 +398,9 @@ class ChromaTVApp(
     def _build_geometry_controls(self, parent) -> None:
         ttk.Label(parent, text="Pantalla activa:").grid(row=0, column=0, sticky="w", pady=2)
         self.screen_combo = ttk.Combobox(
-            parent, textvariable=self.screen_var if hasattr(self, "screen_var") else tk.StringVar(value="1"),
+            parent, textvariable=self.screen_var,
             values=tuple(range(1, 13)), state="readonly", width=4,
         )
-        if not hasattr(self, "screen_var"):
-            self.screen_var = tk.StringVar(value="1")
-            self.screen_combo.configure(textvariable=self.screen_var)
         self.screen_combo.grid(row=0, column=1, sticky="w", pady=2)
         self.screen_combo.bind("<<ComboboxSelected>>", lambda _event: self._screen_changed())
 
