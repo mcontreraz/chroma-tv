@@ -541,7 +541,7 @@ def camera_views(
     if any(index < 0 or index >= len(rects) for index in requested):
         raise ValueError("El índice de cámara queda fuera del rango disponible.")
     views = [None] * len(rects)
-    interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LINEAR
+    interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LANCZOS4
     for index, (x0, y0, x1, y1) in enumerate(rects):
         if index not in requested:
             continue
@@ -573,7 +573,7 @@ def centered_screen_views(
         out_width / float(out_height),
         padding_percent,
     )
-    interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LINEAR
+    interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LANCZOS4
     views = []
     for x0, y0, x1, y1 in rectangles:
         crop = frame[y0:y1, x0:x1]

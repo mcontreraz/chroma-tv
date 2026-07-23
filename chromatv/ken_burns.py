@@ -66,5 +66,5 @@ def apply_ken_burns(
         [[scale, 0.0, tx], [0.0, scale, ty]], dtype=np.float32
     )
     return cv2.warpAffine(
-        frame, matrix, (width, height), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+        frame, matrix, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT
     )
