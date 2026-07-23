@@ -571,7 +571,6 @@ class Renderer:
         fps: float,
     ) -> List[str]:
         width, height = output_size
-        bitrate = max(2_000_000, min(50_000_000, int(width * height * fps * 0.25)))
         return [
             str(self.ffmpeg_path),
             "-y",
@@ -597,8 +596,8 @@ class Renderer:
             "h264_videotoolbox",
             "-profile:v",
             "high",
-            "-b:v",
-            str(bitrate),
+            "-q:v",
+            "65",
             "-prio_speed",
             "0",
             "-allow_sw",
