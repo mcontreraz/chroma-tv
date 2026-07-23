@@ -189,8 +189,8 @@ class OverlayTests(unittest.TestCase):
             gradient = np.indices((100, 200))[1].astype(np.uint8)
             frame = np.dstack((gradient, gradient, gradient))
 
-            early = compose_master_output(frame, settings, 0, 10, 30.0)
-            late = compose_master_output(frame, settings, 9, 10, 30.0)
+            early = compose_master_output(frame, settings, 0.0, 0, 30.0)
+            late = compose_master_output(frame, settings, 0.9, 9, 30.0)
 
             np.testing.assert_array_equal(early[20:45, 20:80], late[20:45, 20:80])
             self.assertTrue(np.all(early[20:45, 20:80, 2] == 255))

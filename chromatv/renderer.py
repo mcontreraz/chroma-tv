@@ -26,16 +26,19 @@ EventCallback = Callable[[RenderEvent], None]
 def compose_master_output(
     frame,
     settings: MasterEditSettings,
+    shot_progress: float,
     frame_index: int,
-    frame_count: int,
     fps: float,
     overlay_compositor: Optional[OverlayCompositor] = None,
 ):
-    """Apply whole-master motion, then fixed overlays, identically everywhere."""
-    progress = frame_index / float(frame_count - 1) if frame_count > 1 else 0.0
+    """Apply per-shot Ken Burns motion, then fixed overlays, identically everywhere.
+
+    ``shot_progress`` should be 0.0 at the start of each camera cut and 1.0
+    at its end, so the Ken Burns zoom+pan resets on every shot.
+    """
     result = apply_ken_burns(
         frame,
-        progress,
+        shot_progress,
         settings.ken_burns_enabled,
         settings.ken_burns_zoom_start,
         settings.ken_burns_zoom_end,
@@ -464,11 +467,14 @@ class Renderer:
                     output_size,
                     director.cameras_for_frame(frame_index),
                 )
+                shot = frame_index // director.interval_frames
+                local_frame = frame_index % director.interval_frames
+                shot_progress = local_frame / max(1, director.interval_frames - 1)
                 rendered = compose_master_output(
                     director.render(views, frame_index),
                     request.master,
+                    shot_progress,
                     frame_index,
-                    frame_count,
                     fps,
                     overlay_compositor,
                 )

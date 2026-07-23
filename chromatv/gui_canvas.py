@@ -169,11 +169,14 @@ class CanvasMixin:
                         settings.output_size,
                         director.cameras_for_frame(frame_index),
                     )
+                    shot = frame_index // director.interval_frames
+                    local_frame = frame_index % director.interval_frames
+                    shot_progress = local_frame / max(1, director.interval_frames - 1)
                     image = compose_master_output(
                         director.render(views, frame_index),
                         settings,
+                        shot_progress,
                         frame_index,
-                        total_frames,
                         fps,
                         overlay_compositor,
                     )
