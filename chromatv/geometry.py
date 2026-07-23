@@ -452,6 +452,12 @@ class FrameCompositor:
             chroma_mask = cv2.inRange(
                 hsv, np.array([35, 55, 45]), np.array([90, 255, 255])
             )
+            # Apply morphological open to remove small green noise, matching
+            # the cleanup done by detect_chroma_screens. We deliberately skip
+            # CLOSE here — it would fill small non-green holes (reflections,
+            # glare) that the "video behind glass" feature is meant to preserve.
+            kernel = np.ones((7, 7), dtype=np.uint8)
+            chroma_mask = cv2.morphologyEx(chroma_mask, cv2.MORPH_OPEN, kernel)
         for polygon in self.points:
             mask = np.zeros((height, width), dtype=np.uint8)
             cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 255)
@@ -462,8 +468,13 @@ class FrameCompositor:
                 area = int(np.count_nonzero(inside))
                 green_inside = inside & (chroma_mask > 0)
                 if area and np.count_nonzero(green_inside) / float(area) >= 0.15:
-                    restore_mask = np.zeros_like(mask)
-                    restore_mask[inside & (chroma_mask == 0)] = 255
+                    # Build a non-green foreground mask inside the polygon and
+                    # erode it by 2 px so borderline pixels (green bleeding at
+                    # edges) don't punch through the projected video.
+                    non_green = (inside & (chroma_mask == 0)).astype(np.uint8) * 255
+                    restore_mask = cv2.erode(
+                        non_green, np.ones((3, 3), dtype=np.uint8),
+                    )
             self._restore_masks.append(restore_mask)
 
     def _perspective_matrices(self, frame_width: int, frame_height: int):
