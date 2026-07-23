@@ -571,7 +571,7 @@ class Renderer:
         fps: float,
     ) -> List[str]:
         width, height = output_size
-        bitrate = max(2_000_000, min(50_000_000, int(width * height * fps * 0.18)))
+        bitrate = max(2_000_000, min(50_000_000, int(width * height * fps * 0.25)))
         return [
             str(self.ffmpeg_path),
             "-y",
@@ -600,6 +600,8 @@ class Renderer:
             "-b:v",
             str(bitrate),
             "-prio_speed",
+            "0",
+            "-allow_sw",
             "1",
             "-pix_fmt",
             "yuv420p",
