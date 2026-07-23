@@ -70,8 +70,9 @@ class ChromaTVApp(
         root.geometry("1280x860")
 
         # --- core services ---
-        self.profile_store = CalibrationStore()
-        self.settings_store = SettingsStore()
+        base = Path(__file__).parent.parent
+        self.profile_store = CalibrationStore(base / "config_vertices.json")
+        self.settings_store = SettingsStore(base / "app_settings.json")
         self.renderer = Renderer()
 
         # --- mutable state ---
