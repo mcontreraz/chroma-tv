@@ -6,8 +6,9 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from .gui_constants import MODE_LABELS, TRANSITION_LABELS, TRANSITION_NAMES
 from .gui_widgets import CollapsibleSection
-from .models import MasterEditSettings, RenderEvent, RenderRequest, freeze_vertices
+from .models import ALL_TRANSITIONS, MasterEditSettings, RenderEvent, RenderRequest, freeze_vertices
 from .persistence import SettingsStore
 from .renderer import RenderCancelled, Renderer, output_filename
 from .geometry import validate_vertices
@@ -93,16 +94,16 @@ class MasterPanelMixin:
         pool_frame = ttk.Frame(master)
         pool_frame.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(0, 4))
         self.transition_pool_widgets = {}
-        for idx, (label, key) in enumerate(
-            ("Fundido cruzado", "crossfade"), ("Fundido a negro", "fade_black"),
-            ("Barrido horizontal", "wipe"), ("Deslizamiento", "slide"),
-            ("Zoom cruzado", "zoom_cross"), ("Desenfoque cruzado", "blur_cross"),
-        ):
-            var = tk.BooleanVar(value=True)
-            self.random_transition_pool_vars[key] = var
-            cb = ttk.Checkbutton(pool_frame, text=label, variable=var)
-            cb.grid(row=idx // 3, column=idx % 3, sticky="w", padx=2)
-            self.transition_pool_widgets[key] = cb
+        for name in ALL_TRANSITIONS:
+            if name == "cut":
+                continue
+            cb = ttk.Checkbutton(
+                pool_frame,
+                text=TRANSITION_NAMES.get(name, name),
+                variable=self.random_transition_pool_vars[name],
+            )
+            cb.pack(side="left", padx=(4, 0), fill="x")
+            self.transition_pool_widgets[name] = cb
 
         ttk.Label(master, text="Zoom (%):").grid(row=7, column=0, sticky="w", pady=2)
         zoom_frame = ttk.Frame(master)
@@ -254,8 +255,6 @@ class MasterPanelMixin:
         self._refresh_preview()
 
     def _master_settings(self) -> MasterEditSettings:
-        from .gui_constants import MODE_LABELS, TRANSITION_LABELS
-
         try:
             sequence = tuple(int(value.strip()) for value in self.sequence_var.get().split(",") if value.strip())
             settings = MasterEditSettings(
