@@ -38,6 +38,49 @@ def clamp_rect(rect: FramingRect, image_size: Tuple[int, int]) -> FramingRect:
     return (x0, y0, x1, y1)
 
 
+def fit_rect_to_aspect(
+    rect: Sequence[float], image_size: Tuple[int, int], aspect_ratio: float
+) -> FramingRect:
+    """Adjust a framing rect to an aspect ratio while preserving its center."""
+    width, height = image_size
+    if aspect_ratio <= 0 or not math.isfinite(aspect_ratio):
+        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+    if len(rect) != 4 or not all(math.isfinite(float(value)) for value in rect):
+        raise ValueError("El encuadre tiene coordenadas inválidas.")
+    x0, y0, x1, y1 = normalize_rect(rect)
+    rect_width = x1 - x0
+    rect_height = y1 - y0
+    if rect_width < MIN_RECT_SIDE or rect_height < MIN_RECT_SIDE:
+        raise ValueError("El encuadre es demasiado pequeño.")
+    if rect_width > width or rect_height > height:
+        raise ValueError("El encuadre es mayor que el fondo.")
+    current_ratio = rect_width / rect_height
+    if abs(current_ratio - aspect_ratio) / aspect_ratio <= ASPECT_TOLERANCE:
+        return clamp_rect((x0, y0, x1, y1), image_size)
+
+    center_x = (x0 + x1) / 2.0
+    center_y = (y0 + y1) / 2.0
+    if current_ratio > aspect_ratio:
+        target_width = rect_width
+        target_height = target_width / aspect_ratio
+        if target_height > height:
+            target_height = float(height)
+            target_width = target_height * aspect_ratio
+    else:
+        target_height = rect_height
+        target_width = target_height * aspect_ratio
+        if target_width > width:
+            target_width = float(width)
+            target_height = target_width / aspect_ratio
+    fitted = (
+        center_x - target_width / 2.0,
+        center_y - target_height / 2.0,
+        center_x + target_width / 2.0,
+        center_y + target_height / 2.0,
+    )
+    return clamp_rect(fitted, image_size)
+
+
 def translate_rect(
     rect: FramingRect, dx: float, dy: float, image_size: Tuple[int, int]
 ) -> FramingRect:
@@ -374,35 +417,86 @@ def compose_frame(
     preserve_screen_foreground: bool = False,
 ) -> np.ndarray:
     """Project one frame into every calibrated polygon."""
-    height = background.shape[0] - background.shape[0] % 2
-    width = background.shape[1] - background.shape[1] % 2
-    canvas = background[:height, :width, :3].copy()
-    points = validate_vertices(vertices, (width, height))
-    frame_height, frame_width = frame.shape[:2]
-    if frame_width < 2 or frame_height < 2:
-        raise ValueError("El frame de video no tiene dimensiones válidas.")
-    source = np.array(
-        [[0, 0], [frame_width - 1, 0], [frame_width - 1, frame_height - 1], [0, frame_height - 1]],
-        dtype=np.float32,
-    )
-    chroma_mask = None
-    if preserve_screen_foreground:
-        hsv = cv2.cvtColor(background[:height, :width, :3], cv2.COLOR_BGR2HSV)
-        chroma_mask = cv2.inRange(hsv, np.array([35, 55, 45]), np.array([90, 255, 255]))
-    for polygon in points:
-        matrix = cv2.getPerspectiveTransform(source, polygon)
-        warped = cv2.warpPerspective(frame, matrix, (width, height))
-        mask = np.zeros((height, width), dtype=np.uint8)
-        cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 255)
-        cv2.copyTo(warped, mask, canvas)
-        if chroma_mask is not None:
-            inside = mask > 0
-            area = int(np.count_nonzero(inside))
-            green_inside = inside & (chroma_mask > 0)
-            if area and np.count_nonzero(green_inside) / float(area) >= 0.15:
-                foreground = inside & (chroma_mask == 0)
-                canvas[foreground] = background[:height, :width, :3][foreground]
-    return canvas
+    return FrameCompositor(
+        background,
+        vertices,
+        preserve_screen_foreground=preserve_screen_foreground,
+    ).compose(frame)
+
+
+class FrameCompositor:
+    """Prepared perspective compositor for a fixed background and calibration."""
+
+    def __init__(
+        self,
+        background: np.ndarray,
+        vertices: Sequence[Sequence[Sequence[float]]],
+        preserve_screen_foreground: bool = False,
+    ):
+        if background is None or background.ndim != 3:
+            raise ValueError("El fondo no es válido.")
+        height = background.shape[0] - background.shape[0] % 2
+        width = background.shape[1] - background.shape[1] % 2
+        self.background = background[:height, :width, :3]
+        self.height = height
+        self.width = width
+        self.points = validate_vertices(vertices, (width, height))
+        self._source_size = None
+        self._matrices = ()
+        self._masks = []
+        self._restore_masks = []
+
+        chroma_mask = None
+        if preserve_screen_foreground:
+            hsv = cv2.cvtColor(self.background, cv2.COLOR_BGR2HSV)
+            chroma_mask = cv2.inRange(
+                hsv, np.array([35, 55, 45]), np.array([90, 255, 255])
+            )
+        for polygon in self.points:
+            mask = np.zeros((height, width), dtype=np.uint8)
+            cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 255)
+            self._masks.append(mask)
+            restore_mask = None
+            if chroma_mask is not None:
+                inside = mask > 0
+                area = int(np.count_nonzero(inside))
+                green_inside = inside & (chroma_mask > 0)
+                if area and np.count_nonzero(green_inside) / float(area) >= 0.15:
+                    restore_mask = np.zeros_like(mask)
+                    restore_mask[inside & (chroma_mask == 0)] = 255
+            self._restore_masks.append(restore_mask)
+
+    def _perspective_matrices(self, frame_width: int, frame_height: int):
+        source_size = (frame_width, frame_height)
+        if source_size != self._source_size:
+            source = np.array(
+                [
+                    [0, 0],
+                    [frame_width - 1, 0],
+                    [frame_width - 1, frame_height - 1],
+                    [0, frame_height - 1],
+                ],
+                dtype=np.float32,
+            )
+            self._matrices = tuple(
+                cv2.getPerspectiveTransform(source, polygon) for polygon in self.points
+            )
+            self._source_size = source_size
+        return self._matrices
+
+    def compose(self, frame: np.ndarray) -> np.ndarray:
+        """Project a source frame using cached geometry and foreground masks."""
+        frame_height, frame_width = frame.shape[:2]
+        if frame_width < 2 or frame_height < 2:
+            raise ValueError("El frame de video no tiene dimensiones válidas.")
+        canvas = self.background.copy()
+        matrices = self._perspective_matrices(frame_width, frame_height)
+        for matrix, mask, restore_mask in zip(matrices, self._masks, self._restore_masks):
+            warped = cv2.warpPerspective(frame, matrix, (self.width, self.height))
+            cv2.copyTo(warped, mask, canvas)
+            if restore_mask is not None:
+                cv2.copyTo(self.background, restore_mask, canvas)
+        return canvas
 
 
 def default_framing_rects(
@@ -419,21 +513,29 @@ def camera_views(
     frame: np.ndarray,
     rects: Sequence[Sequence[float]],
     output_size: Tuple[int, int],
+    indices: Sequence[int] = None,
 ):
-    """Crop each framing rectangle from the frame and resize it to output size."""
+    """Crop requested framing rectangles and resize them to output size."""
     height, width = frame.shape[:2]
     out_width, out_height = output_size
     if out_width < 2 or out_height < 2:
         raise ValueError("La resolución de salida es demasiado pequeña.")
-    views = []
+    requested = set(range(len(rects))) if indices is None else set(indices)
+    if any(index < 0 or index >= len(rects) for index in requested):
+        raise ValueError("El índice de cámara queda fuera del rango disponible.")
+    views = [None] * len(rects)
     interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LINEAR
-    for x0, y0, x1, y1 in rects:
+    for index, (x0, y0, x1, y1) in enumerate(rects):
+        if index not in requested:
+            continue
         ix0 = max(0, int(round(x0)))
         iy0 = max(0, int(round(y0)))
         ix1 = min(width, max(ix0 + 2, int(round(x1))))
         iy1 = min(height, max(iy0 + 2, int(round(y1))))
         crop = frame[iy0:iy1, ix0:ix1]
-        views.append(cv2.resize(crop, (out_width, out_height), interpolation=interpolation))
+        views[index] = cv2.resize(
+            crop, (out_width, out_height), interpolation=interpolation
+        )
     return tuple(views)
 
 

@@ -58,10 +58,10 @@ def apply_ken_burns(
     (start_x, start_y), (end_x, end_y) = _random_offsets(seed)
     offset_x = _interpolate(start_x, end_x, progress)
     offset_y = _interpolate(start_y, end_y, progress)
-    # Map output top-left to a position inside the scaled image so the window
-    # pans across the zoomed frame. offset in [-1, 1] maps to [0, (s-1)*dim].
-    tx = (offset_x + 1.0) / 2.0 * (scale - 1.0) * width
-    ty = (offset_y + 1.0) / 2.0 * (scale - 1.0) * height
+    # Translate the enlarged image back toward the output origin. Offsets in
+    # [-1, 1] select a crop between the two extremes without exposing borders.
+    tx = -(offset_x + 1.0) / 2.0 * (scale - 1.0) * width
+    ty = -(offset_y + 1.0) / 2.0 * (scale - 1.0) * height
     matrix = np.array(
         [[scale, 0.0, tx], [0.0, scale, ty]], dtype=np.float32
     )

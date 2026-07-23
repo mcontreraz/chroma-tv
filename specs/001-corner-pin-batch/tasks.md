@@ -77,6 +77,10 @@
   stretching, profile persistence and post-zoom composition
 - [x] T044 Name the single published MP4 from the sanitized source-video stem
   in individual and batch renders
+- [x] T045 Cache static geometry/chroma/overlay work per worker and resize only
+  camera views required by the active cut or transition
+- [x] T046 Use the output aspect ratio while editing framing rectangles and
+  automatically repair older mismatched rectangles before save/render
 
 ## Dependencies & Execution Order
 

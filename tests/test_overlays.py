@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import cv2
@@ -13,9 +14,9 @@ from chromatv.models import (
     OverlaySettings,
     TextOverlay,
 )
-from chromatv.overlays import compose_overlays
+from chromatv.overlays import OverlayCompositor, compose_overlays
 from chromatv.persistence import SettingsStore
-from chromatv.renderer import MasterDirector
+from chromatv.renderer import MasterDirector, compose_master_output
 
 
 class OverlayTests(unittest.TestCase):
@@ -61,6 +62,36 @@ class OverlayTests(unittest.TestCase):
             result = compose_overlays(frame.copy(), settings, frame_index=0, fps=30.0)
             self.assertFalse(np.array_equal(result, frame))
             self.assertGreater(int(result[:, :, 1].sum()), 0)
+
+    def test_overlay_compositor_decodes_and_resizes_assets_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            logo_path = os.path.join(directory, "logo.png")
+            marquee_path = os.path.join(directory, "marquee.png")
+            asset = np.zeros((20, 30, 4), dtype=np.uint8)
+            asset[:, :, 1] = 255
+            asset[:, :, 3] = 180
+            cv2.imwrite(logo_path, asset)
+            cv2.imwrite(marquee_path, asset)
+            settings = OverlaySettings(
+                logo=LogoOverlay(path=logo_path, scale_percent=50),
+                marquee=MarqueeOverlay(path=marquee_path),
+            )
+            real_imread = cv2.imread
+            real_resize = cv2.resize
+
+            with patch("chromatv.overlays.cv2.imread", wraps=real_imread) as imread:
+                with patch("chromatv.overlays.cv2.resize", wraps=real_resize) as resize:
+                    compositor = OverlayCompositor(settings)
+                    first = compositor.compose(
+                        np.zeros((100, 200, 3), dtype=np.uint8), 0, 30.0
+                    )
+                    second = compositor.compose(
+                        np.zeros((100, 200, 3), dtype=np.uint8), 1, 30.0
+                    )
+
+            self.assertEqual(imread.call_count, 2)
+            self.assertEqual(resize.call_count, 2)
+            np.testing.assert_array_equal(first, second)
 
     def test_alpha_logo_larger_than_frame_is_clipped_on_all_sides(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -133,6 +164,33 @@ class OverlayTests(unittest.TestCase):
 
             early = compose_overlays(director.render([view], 0), overlay, 0, 30.0)
             late = compose_overlays(director.render([view], 240), overlay, 240, 30.0)
+
+            np.testing.assert_array_equal(early[20:45, 20:80], late[20:45, 20:80])
+            self.assertTrue(np.all(early[20:45, 20:80, 2] == 255))
+            self.assertFalse(np.array_equal(early[50:, 80:], late[50:, 80:]))
+
+    def test_marquee_position_is_fixed_when_ken_burns_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "marquee.png")
+            image = np.zeros((8, 8, 4), dtype=np.uint8)
+            image[:, :, 2] = 255
+            image[:, :, 3] = 255
+            cv2.imwrite(path, image)
+            settings = MasterEditSettings(
+                ken_burns_enabled=True,
+                ken_burns_zoom_start=1.0,
+                ken_burns_zoom_end=1.2,
+                overlays=OverlaySettings(
+                    marquee=MarqueeOverlay(
+                        path=path, x=0.1, y=0.2, width=0.3, height=0.25
+                    )
+                ),
+            )
+            gradient = np.indices((100, 200))[1].astype(np.uint8)
+            frame = np.dstack((gradient, gradient, gradient))
+
+            early = compose_master_output(frame, settings, 0, 10, 30.0)
+            late = compose_master_output(frame, settings, 9, 10, 30.0)
 
             np.testing.assert_array_equal(early[20:45, 20:80], late[20:45, 20:80])
             self.assertTrue(np.all(early[20:45, 20:80, 2] == 255))

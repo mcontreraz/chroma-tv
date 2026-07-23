@@ -1,15 +1,18 @@
 import unittest
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
 from chromatv.geometry import (
+    FrameCompositor,
     camera_views,
     centered_screen_views,
     compose_frame,
     default_framing_rects,
     default_vertices,
     detect_chroma_screens,
+    fit_rect_to_aspect,
     normalize_rect,
     resize_rect_keep_aspect,
     rotate_polygon,
@@ -106,6 +109,29 @@ class GeometryTests(unittest.TestCase):
         self.assertTrue(np.all(behind[37, 37] == 255))
         self.assertTrue(np.all(behind[60, 60] == (0, 0, 220)))
 
+    def test_prepared_compositor_reuses_static_chroma_and_geometry(self):
+        background = np.zeros((120, 200, 3), dtype=np.uint8)
+        background[20:100, 20:180] = (0, 255, 0)
+        vertices = default_vertices((200, 120))
+        frame = np.full((24, 32, 3), (20, 40, 200), dtype=np.uint8)
+        real_cvt_color = cv2.cvtColor
+        real_transform = cv2.getPerspectiveTransform
+
+        with patch("chromatv.geometry.cv2.cvtColor", wraps=real_cvt_color) as convert:
+            compositor = FrameCompositor(
+                background, vertices, preserve_screen_foreground=True
+            )
+            self.assertEqual(convert.call_count, 1)
+            with patch(
+                "chromatv.geometry.cv2.getPerspectiveTransform", wraps=real_transform
+            ) as transform:
+                first = compositor.compose(frame)
+                second = compositor.compose(frame)
+                self.assertEqual(transform.call_count, len(vertices))
+
+        np.testing.assert_array_equal(first, second)
+        self.assertEqual(convert.call_count, 1)
+
 
 class FramingRectTests(unittest.TestCase):
     size = (400, 200)
@@ -125,6 +151,23 @@ class FramingRectTests(unittest.TestCase):
         rects = ((10.0, 10.0, 110.0, 110.0), (120.0, 10.0, 220.0, 110.0))
         with self.assertRaises(ValueError):
             validate_framing_rects(rects, self.size, self.aspect, 2)
+
+    def test_fit_rect_to_aspect_preserves_center_and_validates(self):
+        rect = (20.0, 30.0, 240.0, 150.0)
+        fitted = fit_rect_to_aspect(rect, self.size, 16.0 / 9.0)
+
+        self.assertAlmostEqual((fitted[0] + fitted[2]) / 2.0, 130.0)
+        self.assertAlmostEqual((fitted[1] + fitted[3]) / 2.0, 90.0)
+        validate_framing_rects((fitted,), self.size, 16.0 / 9.0, 1)
+
+    def test_fit_rect_to_aspect_clamps_near_image_edge(self):
+        fitted = fit_rect_to_aspect((300.0, 150.0, 390.0, 195.0), self.size, 1.0)
+
+        self.assertGreaterEqual(fitted[0], 0)
+        self.assertGreaterEqual(fitted[1], 0)
+        self.assertLessEqual(fitted[2], self.size[0])
+        self.assertLessEqual(fitted[3], self.size[1])
+        validate_framing_rects((fitted,), self.size, 1.0, 1)
 
     def test_default_rects_match_aspect_and_bounds(self):
         rects = default_framing_rects(self.size, default_vertices(self.size, 2), self.aspect, 35)
@@ -180,6 +223,17 @@ class FramingRectTests(unittest.TestCase):
         rects = ((10.0, 35.0, 70.0, 65.0),)
         views = camera_views(frame, rects, (400, 200))
         self.assertEqual([v.shape for v in views], [(200, 400, 3)])
+
+    def test_camera_views_only_resizes_requested_indices(self):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        rects = ((0.0, 0.0, 100.0, 100.0), (100.0, 0.0, 200.0, 100.0))
+        real_resize = cv2.resize
+        with patch("chromatv.geometry.cv2.resize", wraps=real_resize) as resize:
+            views = camera_views(frame, rects, (60, 30), indices=(1,))
+
+        self.assertIsNone(views[0])
+        self.assertEqual(views[1].shape, (30, 60, 3))
+        self.assertEqual(resize.call_count, 1)
 
     def test_resize_by_bottom_edge_keeps_aspect_and_top(self):
         from chromatv.geometry import resize_rect_by_bottom_edge

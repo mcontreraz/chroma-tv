@@ -31,6 +31,10 @@ un render que use su snapshot.
 - `ken_burns_enabled`, `ken_burns_zoom_start`, `ken_burns_zoom_end`, `ken_burns_seed`:
   activan y configuran un efecto Ken Burns (zoom+pan sutil) sobre el máster
   final, reproducible en preview y render.
+- `crt_scanlines_enabled`, `crt_scanlines_intensity`, `crt_glow_enabled`,
+  `crt_glow_intensity`, `crt_curvature_enabled`, `crt_curvature_amount`:
+  activan efectos CRT sobre el video fuente antes de componerlo en las pantallas,
+  sin afectar la foto de fondo.
 
 ## RenderRequest
 

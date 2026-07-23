@@ -51,6 +51,15 @@ class KenBurnsTests(unittest.TestCase):
         self.assertEqual(negative.shape, frame.shape)
         self.assertEqual(over.shape, frame.shape)
 
+    def test_zoom_crop_does_not_expose_replicated_left_border(self):
+        columns = np.arange(200, dtype=np.uint8)
+        frame = np.repeat(columns[np.newaxis, :, np.newaxis], 100, axis=0)
+        frame = np.repeat(frame, 3, axis=2)
+
+        result = apply_ken_burns(frame, 1.0, True, 1.1, 1.1, 42)
+
+        self.assertGreater(int(result[50, 0, 0]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,6 +72,23 @@ class SequencingTests(unittest.TestCase):
         )
         self.assertEqual(int(fade.render(views, 12).max()), 0)
 
+    def test_director_requests_only_views_needed_for_frame(self):
+        cut = MasterDirector(
+            MasterEditSettings(interval_seconds=1, transition="cut"), fps=10
+        )
+        self.assertEqual(cut.cameras_for_frame(10), (1,))
+
+        crossfade = MasterDirector(
+            MasterEditSettings(
+                interval_seconds=1,
+                transition="crossfade",
+                transition_seconds=0.5,
+            ),
+            fps=10,
+        )
+        self.assertEqual(crossfade.cameras_for_frame(10), (0, 1))
+        self.assertEqual(crossfade.cameras_for_frame(15), (1,))
+
     def test_progressive_zoom_changes_the_selected_frame(self):
         gradient = np.tile(np.arange(20, dtype=np.uint8), (20, 1))
         gradient = np.dstack((gradient, gradient, gradient))
