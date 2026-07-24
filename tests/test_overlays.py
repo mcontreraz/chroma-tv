@@ -189,8 +189,14 @@ class OverlayTests(unittest.TestCase):
             gradient = np.indices((100, 200))[1].astype(np.uint8)
             frame = np.dstack((gradient, gradient, gradient))
 
-            early = compose_master_output(frame, settings, 0.0, 0, 30.0)
-            late = compose_master_output(frame, settings, 0.9, 9, 30.0)
+            # Ken Burns is now applied per-view inside MasterDirector.render()
+            # before compose_master_output, so simulate it here.
+            from chromatv.ken_burns import apply_ken_burns
+            early_frame = apply_ken_burns(frame, 0.0, True, 1.0, 1.2, 42)
+            late_frame = apply_ken_burns(frame, 0.9, True, 1.0, 1.2, 42)
+
+            early = compose_master_output(early_frame, settings, 0, 30.0)
+            late = compose_master_output(late_frame, settings, 9, 30.0)
 
             np.testing.assert_array_equal(early[20:45, 20:80], late[20:45, 20:80])
             self.assertTrue(np.all(early[20:45, 20:80, 2] == 255))

@@ -26,26 +26,18 @@ EventCallback = Callable[[RenderEvent], None]
 def compose_master_output(
     frame,
     settings: MasterEditSettings,
-    shot_progress: float,
     frame_index: int,
     fps: float,
     overlay_compositor: Optional[OverlayCompositor] = None,
 ):
-    """Apply per-shot Ken Burns motion, then fixed overlays, identically everywhere.
+    """Apply fixed overlays to the already-rendered master frame.
 
-    ``shot_progress`` should be 0.0 at the start of each camera cut and 1.0
-    at its end, so the Ken Burns zoom+pan resets on every shot.
+    Ken Burns is applied per-view inside ``MasterDirector.render()`` so
+    transitions smoothly blend between the outgoing zoom level and the
+    incoming one.
     """
-    result = apply_ken_burns(
-        frame,
-        shot_progress,
-        settings.ken_burns_enabled,
-        settings.ken_burns_zoom_start,
-        settings.ken_burns_zoom_end,
-        settings.ken_burns_seed,
-    )
     compositor = overlay_compositor or OverlayCompositor(settings.overlays)
-    return compositor.compose(result, frame_index, fps)
+    return compositor.compose(frame, frame_index, fps)
 
 
 class RenderCancelled(RuntimeError):
@@ -230,6 +222,7 @@ class MasterDirector:
         camera = self.sequence.camera_for_shot(shot)
         shot_progress = local_frame / max(1, self.interval_frames - 1)
         current = self._zoom(views[camera], shot_progress)
+        current = self._apply_ken_burns(current, shot_progress)
         transition = self.transition_for_shot(shot)
         if shot == 0 or transition == "cut":
             return current
@@ -243,6 +236,7 @@ class MasterDirector:
 
         previous_camera = self.sequence.camera_for_shot(shot - 1)
         previous = self._zoom(views[previous_camera], 1.0)
+        previous = self._apply_ken_burns(previous, 1.0)
         alpha = local_frame / max(1, transition_frames - 1)
         alpha = min(1.0, max(0.0, alpha))
         if transition == "crossfade":
@@ -275,6 +269,16 @@ class MasterDirector:
             incoming = cv2.GaussianBlur(current, (0, 0), sigmaX=sigma)
             return cv2.addWeighted(outgoing, 1.0 - alpha, incoming, alpha, 0)
         return current
+
+    def _apply_ken_burns(self, frame, progress: float):
+        return apply_ken_burns(
+            frame,
+            progress,
+            self.settings.ken_burns_enabled,
+            self.settings.ken_burns_zoom_start,
+            self.settings.ken_burns_zoom_end,
+            self.settings.ken_burns_seed,
+        )
 
     def _zoom(self, frame, progress: float):
         if not self.settings.zoom_enabled or self.settings.zoom_percent <= 0:
@@ -467,13 +471,9 @@ class Renderer:
                     output_size,
                     director.cameras_for_frame(frame_index),
                 )
-                shot = frame_index // director.interval_frames
-                local_frame = frame_index % director.interval_frames
-                shot_progress = local_frame / max(1, director.interval_frames - 1)
                 rendered = compose_master_output(
                     director.render(views, frame_index),
                     request.master,
-                    shot_progress,
                     frame_index,
                     fps,
                     overlay_compositor,
