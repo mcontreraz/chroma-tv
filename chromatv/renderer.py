@@ -312,9 +312,12 @@ def sanitize_stem(path: str) -> str:
     return stem or "video"
 
 
-def output_filename(video_path: str) -> str:
-    """Return the single published MP4 name derived from the source video."""
-    return sanitize_stem(video_path) + ".mp4"
+def output_filename(video_path: str, profile_name: str = "") -> str:
+    """Return the single published MP4 name, optionally suffixed by profile."""
+    stem = sanitize_stem(video_path)
+    if profile_name:
+        stem = "%s_%s" % (stem, sanitize_stem(profile_name))
+    return stem + ".mp4"
 
 
 def allocate_batch_destinations(paths: Sequence[str], output_root: str) -> List[str]:

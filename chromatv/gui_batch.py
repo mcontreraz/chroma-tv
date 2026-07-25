@@ -4,10 +4,12 @@ import threading
 from dataclasses import replace
 from pathlib import Path
 
+import cv2
 import tkinter as tk
 from tkinter import messagebox, filedialog, ttk
 
-from .models import BatchItem, BatchStatus, RenderEvent, RenderRequest
+from .geometry import fit_rect_to_aspect, validate_framing_rects, validate_vertices
+from .models import BatchItem, BatchStatus, RenderEvent, RenderRequest, freeze_vertices
 from .renderer import RenderCancelled, allocate_batch_destinations, output_filename, video_frame_count
 
 
@@ -22,6 +24,8 @@ class BatchPanelMixin:
       - cancel_batch_event, current_cancel_event: threading.Event
       - event_queue: queue.Queue
       - renderer: Renderer
+      - profiles: List[CalibrationProfile]
+      - profile_store: CalibrationStore
       - Busy helpers: _set_busy, _stop_master_preview
       - Settings helpers: _master_settings, _validated_request
       - settings_store: SettingsStore
@@ -47,16 +51,17 @@ class BatchPanelMixin:
         start.pack(side="right")
         self.action_buttons.append(start)
 
-        columns = ("file", "frames", "status", "progress", "message")
+        columns = ("file", "profile", "frames", "status", "progress", "message")
         self.batch_tree = ttk.Treeview(parent, columns=columns, show="headings", selectmode="extended")
         headings = {
             "file": "Video",
+            "profile": "Perfil",
             "frames": "Frames",
             "status": "Estado",
             "progress": "Progreso",
             "message": "Detalle",
         }
-        widths = {"file": 420, "frames": 90, "status": 110, "progress": 90, "message": 420}
+        widths = {"file": 300, "profile": 120, "frames": 70, "status": 90, "progress": 70, "message": 340}
         for name in columns:
             self.batch_tree.heading(name, text=headings[name])
             self.batch_tree.column(name, width=widths[name], anchor="w")
@@ -72,6 +77,25 @@ class BatchPanelMixin:
             controls, text="Cancelar lote", command=self._cancel_entire_batch, state="disabled"
         )
         self.cancel_batch_button.pack(side="left", padx=5)
+
+        paste_frame = ttk.Frame(parent)
+        paste_frame.pack(fill="x", pady=(6, 4))
+        ttk.Label(paste_frame, text="Pegar paths (uno por línea):").pack(anchor="w")
+        self.batch_paste_text = tk.Text(paste_frame, height=3, width=80)
+        self.batch_paste_text.pack(fill="x", pady=(2, 4))
+        ttk.Button(
+            paste_frame, text="Agregar desde texto", command=self._batch_add_from_text
+        ).pack(side="left")
+        ttk.Button(
+            paste_frame, text="Limpiar", command=lambda: self.batch_paste_text.delete("1.0", "end")
+        ).pack(side="left", padx=4)
+
+        self.batch_profile_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            controls,
+            text="Iterar sobre todos los perfiles",
+            variable=self.batch_profile_var,
+        ).pack(side="left", padx=10)
         ttk.Label(
             controls,
             text="El lote usa el fondo, el perfil y las opciones de máster actuales.",
@@ -80,6 +104,26 @@ class BatchPanelMixin:
     # ------------------------------------------------------------------
     # Queue management
     # ------------------------------------------------------------------
+
+    def _batch_add_from_text(self) -> None:
+        """Parse non-empty lines from the paste area and add them as batch items."""
+        raw = self.batch_paste_text.get("1.0", "end").strip()
+        if not raw:
+            return
+        existing = {item.source_path for item in self.batch_items}
+        added = 0
+        for line in raw.splitlines():
+            path = line.strip()
+            if not path or path in existing:
+                continue
+            if not Path(path).is_file():
+                continue
+            self.batch_items.append(BatchItem(path, frame_count=video_frame_count(path)))
+            existing.add(path)
+            added += 1
+        if added:
+            self._refresh_batch_tree()
+            self.status_var.set("Se agregaron %d video(s) desde el texto." % added)
 
     def _batch_add(self) -> None:
         paths = filedialog.askopenfilenames(
@@ -120,6 +164,7 @@ class BatchPanelMixin:
                 iid=str(index),
                 values=(
                     item.source_path,
+                    item.profile_name or "\u2014",
                     item.frame_count or "\u2014",
                     item.status.value,
                     "%.1f%%" % item.progress,
@@ -132,15 +177,33 @@ class BatchPanelMixin:
     # ------------------------------------------------------------------
 
     def _start_batch(self) -> None:
+        use_profiles = self.batch_profile_var.get()
+        if use_profiles and len(self.profiles) < 2:
+            messagebox.showinfo(
+                "Lote", "Necesitas al menos dos perfiles para iterar sobre ellos."
+            )
+            return
+
+        if use_profiles:
+            expanded = []
+            for item in self.batch_items:
+                for profile in self.profiles:
+                    expanded.append(BatchItem(
+                        source_path=item.source_path,
+                        frame_count=item.frame_count,
+                        profile_name=profile.name,
+                    ))
+            self.batch_items = expanded
+            self._refresh_batch_tree()
+
         if not self.batch_items:
             messagebox.showinfo("Lote", "Agrega al menos un video.")
             return
         try:
             self._stop_master_preview()
             settings = self._master_settings()
-            first_request = self._validated_request(
-                self.batch_items[0].source_path, self.output_var.get()
-            )
+            first_item = self.batch_items[0]
+            first_request = self._batch_request_for(first_item, settings)
             self.settings_store.save(settings)
         except Exception as exc:
             messagebox.showerror("No se puede iniciar", str(exc))
@@ -157,7 +220,7 @@ class BatchPanelMixin:
         conflicts = [
             index
             for index, item in enumerate(self.batch_items)
-            if (Path(item.output_dir) / output_filename(item.source_path)).exists()
+            if (Path(item.output_dir) / output_filename(item.source_path, item.profile_name)).exists()
         ]
         skip = set()
         if conflicts:
@@ -174,7 +237,7 @@ class BatchPanelMixin:
         self.cancel_batch_event = threading.Event()
         self._set_busy("batch")
         self._refresh_batch_tree()
-        base_request = replace(first_request, master=settings)
+        base_request = self._batch_request_for(self.batch_items[0], settings)
 
         def worker():
             counts = {status: 0 for status in BatchStatus}
@@ -194,12 +257,16 @@ class BatchPanelMixin:
                     continue
                 current_cancel = threading.Event()
                 self.current_cancel_event = current_cancel
-                self._batch_emit_item(index, BatchStatus.PROCESSING, 0, "")
-                request = replace(
-                    base_request,
-                    video_path=item.source_path,
-                    output_dir=item.output_dir,
-                )
+                detail = "perfil '%s'" % item.profile_name if item.profile_name else ""
+                self._batch_emit_item(index, BatchStatus.PROCESSING, 0, detail)
+                try:
+                    request = self._batch_request_for(item, settings)
+                except Exception as exc:
+                    self._batch_emit_item(index, BatchStatus.FAILED, 0, str(exc))
+                    counts[BatchStatus.FAILED] += 1
+                    finished_weight += weights[index]
+                    self.event_queue.put(RenderEvent("progress", finished_weight * 100.0 / total_weight))
+                    continue
 
                 def emit(event, item_index=index, completed=finished_weight, weight=weights[index]):
                     if event.kind == "progress" and event.progress is not None:
@@ -208,7 +275,10 @@ class BatchPanelMixin:
                             RenderEvent("batch_progress", global_value, data={"index": item_index, "item_progress": event.progress})
                         )
                     elif event.kind == "status":
-                        self.event_queue.put(RenderEvent("status", message="%s: %s" % (Path(item.source_path).name, event.message)))
+                        label = Path(item.source_path).name
+                        if item.profile_name:
+                            label = "%s [%s]" % (label, item.profile_name)
+                        self.event_queue.put(RenderEvent("status", message="%s: %s" % (label, event.message)))
 
                 try:
                     self.renderer.run(request, current_cancel, emit)
@@ -216,7 +286,7 @@ class BatchPanelMixin:
                         index,
                         BatchStatus.COMPLETED,
                         100,
-                        "%s creado." % output_filename(item.source_path),
+                        "%s creado." % output_filename(item.source_path, item.profile_name),
                     )
                     counts[BatchStatus.COMPLETED] += 1
                 except RenderCancelled:
@@ -232,6 +302,47 @@ class BatchPanelMixin:
             self.event_queue.put(RenderEvent("batch_done", 100.0, summary or "Lote finalizado."))
 
         threading.Thread(target=worker, daemon=True, name="chromatv-batch").start()
+
+    def _batch_request_for(self, item: BatchItem, settings) -> RenderRequest:
+        """Build a RenderRequest for an item, loading its profile if named."""
+        if not item.profile_name:
+            return self._validated_request(item.source_path, item.output_dir)
+
+        profile = next(
+            (p for p in self.profiles if p.name == item.profile_name), None
+        )
+        if profile is None:
+            raise ValueError("Perfil no encontrado: %s" % item.profile_name)
+        if not profile.background_path:
+            raise ValueError(
+                "El perfil '%s' no tiene fondo asociado." % item.profile_name
+            )
+        background = cv2.imread(profile.background_path, cv2.IMREAD_COLOR)
+        if background is None:
+            raise ValueError(
+                "No se pudo cargar el fondo del perfil '%s': %s"
+                % (item.profile_name, profile.background_path)
+            )
+        height = background.shape[0] - background.shape[0] % 2
+        width = background.shape[1] - background.shape[1] % 2
+        size = (width, height)
+        vertices = freeze_vertices(profile.vertices)
+        validate_vertices(vertices, size)
+        out_w, out_h = settings.output_size
+        aspect = out_w / float(out_h)
+        rects = tuple(
+            fit_rect_to_aspect(rect, size, aspect)
+            for rect in profile.framing_rects
+        )
+        rects = validate_framing_rects(rects, size, aspect, len(vertices))
+        return RenderRequest(
+            background_path=profile.background_path,
+            video_path=item.source_path,
+            output_dir=item.output_dir,
+            vertices=vertices,
+            master=settings,
+            framing_rects=rects,
+        )
 
     def _batch_emit_item(self, index, status, progress, message):
         self.event_queue.put(

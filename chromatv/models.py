@@ -245,6 +245,7 @@ class BatchItem:
     progress: float = 0.0
     message: str = ""
     frame_count: int = 0
+    profile_name: str = ""
 
 
 def freeze_vertices(vertices: Sequence[Sequence[Sequence[float]]]) -> Vertices:
