@@ -93,7 +93,7 @@ class BatchPanelMixin:
         self.batch_profile_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             controls,
-            text="Iterar sobre todos los perfiles",
+            text="Asignar perfil aleatorio a cada video",
             variable=self.batch_profile_var,
         ).pack(side="left", padx=10)
         ttk.Label(
@@ -178,22 +178,15 @@ class BatchPanelMixin:
 
     def _start_batch(self) -> None:
         use_profiles = self.batch_profile_var.get()
-        if use_profiles and len(self.profiles) < 2:
-            messagebox.showinfo(
-                "Lote", "Necesitas al menos dos perfiles para iterar sobre ellos."
-            )
-            return
-
         if use_profiles:
-            expanded = []
+            import random
+            if len(self.profiles) < 2:
+                messagebox.showinfo(
+                    "Lote", "Necesitas al menos dos perfiles para asignar aleatoriamente."
+                )
+                return
             for item in self.batch_items:
-                for profile in self.profiles:
-                    expanded.append(BatchItem(
-                        source_path=item.source_path,
-                        frame_count=item.frame_count,
-                        profile_name=profile.name,
-                    ))
-            self.batch_items = expanded
+                item.profile_name = random.choice(self.profiles).name
             self._refresh_batch_tree()
 
         if not self.batch_items:
