@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-07-21
-- **Last amended**: 2026-07-22
+- **Last amended**: 2026-07-24
 - **Decision owners**: Project owner and Codex
 
 ## Context
@@ -21,11 +21,20 @@ identify arbitrary monitors in an unconstrained photograph.
 
 ### Application boundaries
 
-- `chromatv/gui.py` owns Tkinter state and consumes queued worker events.
+- `chromatv/gui.py` owns the application shell (init, file browsing, framing
+  helpers, event loop, lifecycle). UI behaviour is divided into focused mixins:
+  `gui_canvas.py` (preview, drawing, drag, modes), `gui_profiles.py` (CRUD,
+  migration, dirty state), `gui_master.py` (master settings, individual render),
+  `gui_batch.py` (batch queue, profile assignment, text paste), and
+  `gui_overlays.py` (text, logo, marquee). Shared constants and the
+  `CollapsibleSection` widget live in `gui_constants.py` and `gui_widgets.py`.
 - `chromatv/geometry.py` owns validation, chroma detection, perspective
-  composition and screen-centered camera views.
+  composition and screen-centered camera views. Projection masks are eroded by
+  1 px to avoid green→non-green edge gradient artifacts.
 - `chromatv/renderer.py` owns sequencing, effects, video writing, cancellation,
-  FFmpeg audio multiplexing and transactional publication.
+  FFmpeg audio multiplexing and transactional publication. Ken Burns is applied
+  per-view inside `MasterDirector.render()` so transitions smoothly blend
+  between the outgoing and incoming zoom levels.
 - `chromatv/persistence.py` owns versioned atomic JSON stores.
 - `chromatv/models.py` defines immutable requests, settings and profile contracts.
 
@@ -93,10 +102,15 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 ### Media and persistence
 
 - Final render prefers a direct raw-frame pipe to FFmpeg's
-  `h264_videotoolbox`, integrating optional AAC audio in the same process.
+  `h264_videotoolbox` (quality priority `-prio_speed 0`, software fallback
+  `-allow_sw 1`, fixed bitrate ~12 Mbps at 1080p30), integrating optional
+  AAC audio in the same process.
 - VideoToolbox is preflighted before each renderer session. If unavailable or
   interrupted, the job restarts through the compatible OpenCV MPEG-4 stream and
   FFmpeg audio-mux path.
+- Upscaling paths (`camera_views`, `centered_screen_views`, Ken Burns) use
+  `INTER_LANCZOS4` or `INTER_CUBIC` instead of `INTER_LINEAR` for better
+  sharpness without significant speed loss.
 - Temporary outputs are moved into place only after success; previous outputs are
   backed up and restored if publication fails.
 - `config_vertices.json` stores profiles (absolute background path, vertices,
@@ -115,6 +129,10 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - Tight, visible camera guides prevent adjacent CRTs from leaking into a shot
   without duplicating another set of manually maintained points.
 - Batch failures are isolated, audio is retained and old outputs survive errors.
+- Batch can optionally assign a random profile to each video via a checkbox,
+  loading each profile's background, vertices and framing rects independently.
+- Keyboard shortcuts: **Tab** / **Shift+Tab** cycle through screens in all edit
+  modes.
 
 ### Trade-offs and limitations
 

@@ -1,8 +1,8 @@
 # ChromaTV Project Handoff
 
-**Last updated**: 2026-07-22 America/Santiago  
+**Last updated**: 2026-07-24 America/Santiago  
 **Branch**: `main`
-**Implementation version**: `3.4.0`
+**Implementation version**: `3.5.0`
 
 ## Current outcome
 
@@ -27,7 +27,20 @@ The original chroma-only script has been replaced by a Tkinter application that:
 - supports progressive zoom and seven transition styles;
 - preserves non-green CRT reflections above video on chroma surfaces;
 - retains source audio through FFmpeg AAC multiplexing and optionally encodes
-  H.264 directly with macOS VideoToolbox;
+  H.264 directly with macOS VideoToolbox (quality priority `-prio_speed 0`,
+  software fallback `-allow_sw 1`, ~12 Mbps at 1080p30);
+- erodes projection masks by 1 px to prevent green edge ghosting at chroma
+  boundaries, and applies morphological open to compositor chroma masks for
+  consistency with detection;
+- resets Ken Burns zoom+pan on every camera cut, and applies it per-view before
+  transition blending so cuts are smooth instead of abrupt;
+- upscales camera views and Ken Burns frames with `INTER_LANCZOS4` /
+  `INTER_CUBIC` for visibly sharper output;
+- lets the operator cycle through screens with **Tab** / **Shift+Tab** in any
+  edit mode;
+- in batch mode, can optionally assign a random saved profile to each video
+  (loading its background, vertices, and framing rects), and accepts pasted
+  file paths via a text area;
 - cancels safely and publishes output transactionally.
 
 ## Run and verify
@@ -86,18 +99,15 @@ Latest verification before this handoff:
 
 ## Workspace state and cautions
 
-- The Spec Kit baseline is committed, but the application implementation and
-  documentation are currently uncommitted.
-- The working tree contains user media under `video/`, including
-  `video/background.png_2K_202607212253.jpeg`. Do not delete, move or commit user
-  media without explicit authorization.
-- `assets/Gemini_Generated_Image_fqs46kfqs46kfqs4.png` is also untracked user
-  media and must be preserved unless the owner explicitly classifies it.
+- All implementation and documentation changes are committed on `main`.
+- `gui.py` has been refactored from a 2,376-line monolith into 8 modules
+  (core `gui.py` at 749 lines + 7 mixins: `gui_batch`, `gui_canvas`,
+  `gui_constants`, `gui_master`, `gui_overlays`, `gui_profiles`,
+  `gui_widgets`).
+- The working tree contains user media under `video/`. Do not delete, move or
+  commit user media without explicit authorization.
 - `config_vertices.json`, `app_settings.json`, generated MP4s and `.venv/` are
   intentionally ignored.
-- At this handoff the corrected GUI was launched at 23:24 local time and is
-  expected to still be open. Do not start a second instance unless the first has
-  been closed or terminated.
 
 ## Known limitations
 
@@ -105,24 +115,19 @@ Latest verification before this handoff:
 - Preview has no audio and does not currently expose pause or seeking.
 - Output size is fixed by `MasterEditSettings.output_size` (default 1920×1080)
   and is independent of the background resolution.
-- Framing rectangles use the output aspect ratio so the rendered master is not
-  distorted.
-- Ken Burns effect can be enabled on the master output: slow zoom and pan driven
-  by a seed, with the same behavior in preview and final render.
-- CRT-style effects (scanlines, phosphor glow, curvature) can be applied to the
-  source video frames before compositing, so the background photo remains clean.
 - Video fitting currently fills the destination quadrilateral; aspect-preserving
   contain/cover modes are not yet implemented.
+- Ken Burns uses linear easing; ease-in/out curves would make motion more natural.
 - There is no packaged application bundle or installer.
+- Batch profile iteration assigns one random profile per video; a manual
+  per-video profile selector is not yet implemented.
 
 ## Recommended next steps
 
-1. Run a user acceptance pass with a two-screen real photo and several source
-   videos; drag each cyan encuadre to taste and verify the preview and final
-   source-named MP4 match the selected crops.
-2. Confirm the video-behind-glass appearance and adjust HSV/coverage thresholds
-   only with representative assets.
+1. Run a user acceptance pass with the new Ken Burns per-shot behaviour and the
+   chroma edge quality fix.
+2. Test the batch profile random-assignment checkbox with multiple videos and
+   profiles; verify each output uses the correct background and geometry.
 3. Decide whether contain/cover fitting modes need UI controls.
-4. Commit the implementation after acceptance; do not include user media.
-5. If generic detection is required, create a new ADR before adding a model or
+4. If generic detection is required, create a new ADR before adding a model or
    heuristic that changes calibration semantics.
