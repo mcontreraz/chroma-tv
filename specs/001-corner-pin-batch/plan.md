@@ -1,52 +1,52 @@
-# Implementation Plan: Editor CRT Multicámara y Batch
+# Implementation Plan: Multicam CRT Editor and Batch
 
 **Branch**: `001-corner-pin-batch` | **Date**: 2026-07-21 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
-Transformar el prototipo lineal en una aplicación de escritorio por capas. Un
-canvas Tkinter presenta calibración y reproducción del máster, módulos puros
-validan geometría y efectos, y un worker OpenCV genera solo el máster. FFmpeg
-codifica directamente con VideoToolbox e integra audio cuando está disponible,
-con fallback al escritor OpenCV y multiplexado posterior. Los perfiles se guardan como JSON
-atómico; el batch reutiliza exactamente la misma solicitud por cada fuente.
+Transform the linear prototype into a layered desktop application. A Tkinter
+canvas presents calibration and master playback, pure modules validate geometry
+and effects, and an OpenCV worker generates only the master. FFmpeg encodes
+directly with VideoToolbox and integrates audio when available, with fallback to
+the OpenCV writer and subsequent multiplexing. Profiles are saved as atomic JSON;
+the batch reuses exactly the same request for each source.
 
 ## Technical Context
 
 **Language/Version**: Python 3.8+
 
 **Primary Dependencies**: tkinter/ttk, OpenCV 4.8+, NumPy 1.24+, FFmpeg/ffprobe,
-VideoToolbox opcional en macOS
+optional VideoToolbox on macOS
 
-**Storage**: `config_vertices.json` para ruta de fondo, geometría y overlays de
-perfil; `app_settings.json` para las últimas preferencias del máster
+**Storage**: `config_vertices.json` for background path, geometry and profile
+overlays; `app_settings.json` for the latest master preferences
 
-**Testing**: `unittest`, videos/imágenes sintéticos, `ffprobe`
+**Testing**: `unittest`, synthetic videos/images, `ffprobe`
 
-**Target Platform**: macOS actual; código compatible con Windows y Linux
+**Target Platform**: Current macOS; code compatible with Windows and Linux
 
-**Project Type**: aplicación de escritorio local
+**Project Type**: local desktop application
 
-**Performance Goals**: preview interactivo en menos de 150 ms para el fondo de
-ejemplo; memoria acotada a un frame compuesto y sus cuatro cuadrantes
+**Performance Goals**: interactive preview in under 150 ms for the sample
+background; memory bounded to one composited frame and its four quadrants
 
-**Constraints**: UI nunca bloqueada por render, un worker a la vez, procesamiento
-offline, compatibilidad Python 3.8, salida transaccional; marquee limitado a PNG
-con alfa y compuesto en coordenadas normalizadas después del zoom
+**Constraints**: UI never blocked by render, one worker at a time, offline
+processing, Python 3.8 compatibility, transactional output; marquee limited to
+alpha PNG and composited in normalized coordinates after the zoom
 
-**Scale/Scope**: 1–12 superficies, hasta 20 videos por lote verificado
+**Scale/Scope**: 1–12 surfaces, up to 20 videos per verified batch
 
 ## Constitution Check
 
-- Layered Desktop Architecture: PASS; GUI, geometría, persistencia y render son
-  módulos separados con requests/eventos.
-- Deterministic Geometry: PASS; una validación compartida gobierna preview,
-  perfiles y render.
-- Responsive and Safe UI: PASS; worker, cola y eventos de cancelación.
-- Transactional Media Outputs: PASS; temporales por trabajo y publicación final.
-- Tests as Release Gates: PASS; unitarias, integración y render real incluidos.
+- Layered Desktop Architecture: PASS; GUI, geometry, persistence and render are
+  separate modules with requests/events.
+- Deterministic Geometry: PASS; one shared validation governs preview, profiles
+  and render.
+- Responsive and Safe UI: PASS; worker, queue and cancellation events.
+- Transactional Media Outputs: PASS; per-job temporaries and final publication.
+- Tests as Release Gates: PASS; unit, integration and real render included.
 
-Post-design check: PASS. No se requieren excepciones constitucionales.
+Post-design check: PASS. No constitutional exceptions are required.
 
 ## Project Structure
 
@@ -66,10 +66,10 @@ tests/
 └── test_renderer.py
 ```
 
-**Structure Decision**: paquete único de aplicación. `chroma_tv.py` queda como
-entrypoint compatible; toda lógica comprobable vive fuera de Tkinter.
+**Structure Decision**: single application package. `chroma_tv.py` remains as a
+compatible entrypoint; all testable logic lives outside Tkinter.
 
 ## Complexity Tracking
 
-No hay violaciones. La separación en cinco módulos responde directamente a los
-límites entre UI, datos, geometría y trabajo multimedia.
+No violations. The separation into five modules responds directly to the
+boundaries between UI, data, geometry and media work.

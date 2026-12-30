@@ -55,7 +55,7 @@ class ProfilePanelMixin:
             self.profiles, self.active_profile_id, _migrated = self.profile_store.load()
         except Exception as exc:
             self.profiles, self.active_profile_id = [], None
-            messagebox.showwarning("Perfiles", "No se pudieron cargar los perfiles: %s" % exc)
+            messagebox.showwarning("Profiles", "Could not load profiles: %s" % exc)
         self._refresh_profile_combo()
 
     def _migrate_legacy_profiles_if_needed(self) -> None:
@@ -68,10 +68,10 @@ class ProfilePanelMixin:
             self.legacy_profiles_pending = False
             self._refresh_profile_combo()
             messagebox.showinfo(
-                "Perfiles", "La calibración anterior se migró al perfil 'Predeterminada'."
+                "Profiles", "The previous calibration was migrated to the 'Default' profile."
             )
         except Exception as exc:
-            messagebox.showwarning("Perfiles", "No se pudo migrar la calibración anterior: %s" % exc)
+            messagebox.showwarning("Profiles", "Could not migrate the previous calibration: %s" % exc)
 
     def _refresh_profile_combo(self) -> None:
         self.profile_combo["values"] = [profile.name for profile in self.profiles]
@@ -94,7 +94,7 @@ class ProfilePanelMixin:
         self._stop_master_preview()
         if not self._confirm_dirty() or self.background is None:
             if self.background is None:
-                messagebox.showinfo("Perfil", "Carga un fondo antes de crear un perfil.")
+                messagebox.showinfo("Profile", "Load a background before creating a profile.")
             return
         self.active_profile_id = None
         self.profile_var.set("")
@@ -111,14 +111,14 @@ class ProfilePanelMixin:
             return
         profile = next((item for item in self.profiles if item.name == selected_name), None)
         if profile is None:
-            messagebox.showinfo("Perfil", "Selecciona un perfil guardado.")
+            messagebox.showinfo("Profile", "Select a saved profile.")
             return
         if profile.background_path:
             background = cv2.imread(profile.background_path, cv2.IMREAD_COLOR)
             if background is None:
                 messagebox.showerror(
-                    "Fondo no disponible",
-                    "No se pudo cargar el fondo guardado en el perfil:\n%s"
+                    "Background unavailable",
+                    "Could not load the background saved in the profile:\n%s"
                     % profile.background_path,
                 )
                 return
@@ -127,7 +127,7 @@ class ProfilePanelMixin:
             loaded_background = background[:height, :width]
         elif self.background is None:
             messagebox.showinfo(
-                "Perfil antiguo", "Este perfil no tiene una ruta de fondo. Carga el fondo asociado."
+                "Legacy profile", "This profile has no background path. Load the associated background."
             )
             return
         else:
@@ -135,8 +135,8 @@ class ProfilePanelMixin:
         loaded_size = (loaded_background.shape[1], loaded_background.shape[0])
         if profile.background_size != loaded_size:
             messagebox.showerror(
-                "Perfil incompatible",
-                "El perfil usa un fondo de %dx%d y el fondo actual es %dx%d."
+                "Incompatible profile",
+                "The profile uses a %dx%d background and the current background is %dx%d."
                 % (profile.background_size + loaded_size),
             )
             return
@@ -155,11 +155,11 @@ class ProfilePanelMixin:
         self.dirty = False
         self._sync_coordinate_fields()
         self._refresh_preview()
-        self.status_var.set("Perfil '%s' cargado." % profile.name)
+        self.status_var.set("Profile '%s' loaded." % profile.name)
 
     def _save_profile(self) -> bool:
         if self.vertices is None or self.background is None:
-            messagebox.showinfo("Perfil", "Carga un fondo y ajusta las pantallas.")
+            messagebox.showinfo("Profile", "Load a background and adjust the screens.")
             return False
         active = self._active_profile()
         if active is None:
@@ -182,22 +182,22 @@ class ProfilePanelMixin:
             ]
             self.profile_store.save(self.profiles, updated.id)
         except Exception as exc:
-            messagebox.showerror("Perfil", "No se pudo guardar: %s" % exc)
+            messagebox.showerror("Profile", "Could not save: %s" % exc)
             return False
         self.dirty = False
         self._refresh_profile_combo()
-        self.status_var.set("Perfil '%s' guardado." % updated.name)
+        self.status_var.set("Profile '%s' saved." % updated.name)
         return True
 
     def _save_profile_as(self) -> bool:
         if self.vertices is None or self.background is None:
-            messagebox.showinfo("Perfil", "Carga un fondo y ajusta las pantallas.")
+            messagebox.showinfo("Profile", "Load a background and adjust the screens.")
             return False
-        name = simpledialog.askstring("Guardar perfil", "Nombre del perfil:", parent=self.root)
+        name = simpledialog.askstring("Save profile", "Profile name:", parent=self.root)
         if name is None:
             return False
         if any(profile.name.casefold() == name.strip().casefold() for profile in self.profiles):
-            messagebox.showerror("Perfil", "Ya existe un perfil con ese nombre.")
+            messagebox.showerror("Profile", "A profile with that name already exists.")
             return False
         try:
             out_w, out_h = self._output_size()
@@ -217,18 +217,18 @@ class ProfilePanelMixin:
             self.active_profile_id = profile.id
             self.profile_store.save(self.profiles, profile.id)
         except Exception as exc:
-            messagebox.showerror("Perfil", "No se pudo guardar: %s" % exc)
+            messagebox.showerror("Profile", "Could not save: %s" % exc)
             return False
         self.dirty = False
         self._refresh_profile_combo()
-        self.status_var.set("Perfil '%s' creado." % profile.name)
+        self.status_var.set("Profile '%s' created." % profile.name)
         return True
 
     def _delete_profile(self) -> None:
         profile = self._selected_profile()
         if profile is None:
             return
-        if not messagebox.askyesno("Eliminar perfil", "¿Eliminar '%s'?" % profile.name):
+        if not messagebox.askyesno("Delete profile", "Delete '%s'?" % profile.name):
             return
         self.profiles = [item for item in self.profiles if item.id != profile.id]
         if self.active_profile_id == profile.id:
@@ -245,7 +245,7 @@ class ProfilePanelMixin:
         if not self.dirty:
             return True
         answer = messagebox.askyesnocancel(
-            "Cambios sin guardar", "Hay ajustes sin guardar. ¿Quieres guardarlos?"
+            "Unsaved changes", "There are unsaved adjustments. Save them?"
         )
         if answer is None:
             return False
@@ -259,7 +259,7 @@ class ProfilePanelMixin:
         active = self._active_profile()
         if active:
             self.profile_var.set(active.name)
-        self.status_var.set("Cambios de calibración sin guardar.")
+        self.status_var.set("Unsaved calibration changes.")
 
     # ------------------------------------------------------------------
     # Random transitions UI

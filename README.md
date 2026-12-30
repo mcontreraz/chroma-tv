@@ -1,178 +1,175 @@
 # ChromaTV
 
-Aplicación de escritorio para **proyectar un video sobre las pantallas de una
-fotografía** (p. ej. una pared de televisores CRT) y exportar un único MP4
-editado como si fuera una grabación multicámara real.
+Desktop application for **projecting a video onto the screens in a
+photograph** (e.g. a wall of CRT televisions) and exporting a single edited
+MP4 as if it were a real multicamera recording.
 
-Sirve para producir ese efecto sin filmar las pantallas: calibras dónde está
-cada pantalla en la foto, la app deforma el video sobre cada superficie con
-perspectiva (*corner pin*), y luego cambia automáticamente de una pantalla a
-otra como lo haría un montaje multicámara — con zoom, transiciones, efectos
-CRT y overlays — generando un máster final con el audio del video original.
+Use it to produce that effect without filming the screens: you calibrate where
+each screen is in the photo, the app warps the video onto each surface with
+perspective (*corner pinning*), and then automatically cuts from one screen to
+another as a multicamera edit would — with zoom, transitions, CRT effects and
+overlays — generating a final master with the original video's audio.
 
-> No reemplaza el video por chroma key: cada pantalla se define con cuatro
-> vértices y el video se proyecta sobre ese cuadrilátero. La detección de
-> superficies verdes es solo una ayuda opcional para ubicar esos vértices.
+> It does not replace the video by chroma key: each screen is defined by four
+> vertices and the video is projected onto that quadrilateral. Detecting green
+> surfaces is only an optional aid for locating those vertices.
 
-## ¿Para qué sirve?
+## What it is for
 
-- **Simular una instalación de CRTs**: que un video parezca estar sonando en
-  televisores viejos de una foto, con los brillos del vidrio incluidos.
-- **Montaje multicámara automático**: una sola pasada genera un video editado
-  que salta entre pantallas con un patrón, transiciones y efectos.
-- **Reutilizar calibraciones**: calibras una foto una vez (un *perfil*) y
-  aplicas el mismo montaje a decenas de videos, en lote, sin recalibrar.
+- **Simulating a CRT installation**: making a video look like it is playing on
+  old televisions in a photo, glass highlights included.
+- **Automatic multicamera editing**: a single pass generates an edited video
+  that jumps between screens with a pattern, transitions and effects.
+- **Reusing calibrations**: calibrate a photo once (a *profile*) and apply the
+  same edit to dozens of videos, in batch, without recalibrating.
 
-## Cómo funciona
+## How it works
 
-Hay dos conceptos de geometría **separados** (es la idea central del diseño,
-ver [`docs/ADR-0001-architecture.md`](docs/ADR-0001-architecture.md)):
+There are two **separate** geometry concepts (the central idea of the design,
+see [`docs/ADR-0001-architecture.md`](docs/ADR-0001-architecture.md)):
 
-1. **Proyección** — el cuadrilátero de 4 vértices de cada pantalla. Define
-   dónde aparece el video *dentro* de la foto. Se edita arrastrando esquinas
-   o con valores X/Y exactos (traslación, escala, rotación).
-2. **Encuadre de toma** — un rectángulo por pantalla (el rectángulo cian del
-   editor) que define qué porción de la foto se convierte en la toma de esa
-   cámara en el máster. Es arrastrable, conserva siempre el aspecto de la
-   resolución de salida y se guarda en el perfil, independiente de la
-   proyección.
+1. **Projection** — the 4-vertex quadrilateral of each screen. It defines
+   where the video appears *inside* the photo. It is edited by dragging corners
+   or with exact X/Y values (translation, scale, rotation).
+2. **Shot framing** — a rectangle per screen (the cyan rectangle in the editor)
+   that defines which portion of the photo becomes that camera's shot in the
+   master. It is draggable, always preserves the output resolution's aspect
+   ratio and is saved in the profile, independently of the projection.
 
-El render procesa cada frame así: proyecta el video sobre todas las
-pantallas → recorta la vista de la cámara activa según su encuadre →
-`MasterDirector` aplica corte/transición, zoom progresivo y Ken Burns →
-efectos CRT → overlays fijos → codificación H.264/AAC. La previsualización
-usa **exactamente el mismo director y los mismos efectos** que el render
-final, así que lo que ves es lo que se exporta.
+The render processes each frame as follows: project the video onto all the
+screens → crop the active camera's view according to its framing →
+`MasterDirector` applies cut/transition, progressive zoom and Ken Burns →
+CRT effects → fixed overlays → H.264/AAC encoding. The preview uses **exactly
+the same director and the same effects** as the final render, so what you see
+is what you export.
 
-## Funciones principales
+## Main features
 
-- **1 a 12 pantallas** calibradas con corner pin; detección automática
-  opcional de superficies verdes chroma al cargar la foto (actualiza el
-  número de pantallas solo).
-- **Perfiles reutilizables** con nombre: guardan foto de fondo, calibración,
-  encuadres y overlays. Cambiar de video conserva la calibración.
-- **Máster multicámara**: patrones secuencial, personalizado
-  (`1,3,2,4,1`) y aleatorio reproducible con semilla (sin cámaras repetidas
-  consecutivas); intervalo y transición en segundos; 7 transiciones
-  (corte, fundido cruzado, fundido a negro, barrido, deslizamiento, zoom
-  cruzado y desenfoque cruzado, también sorteables al azar).
-- **Movimiento por toma**: zoom progresivo y efecto Ken Burns (zoom + paneo
-  con semilla propia, reiniciado en cada corte).
-- **Efectos CRT** opcionales: scanlines, brillo de fósforo (*glow*) y
-  curvatura de pantalla, cada uno con intensidad ajustable.
-- **Video detrás del vidrio/reflejos**: el video reemplaza el verde, pero los
-  reflejos y brillos no verdes del CRT quedan por encima (solo cuando la
-  superficie tiene suficiente chroma para separar ambas capas).
-- **Overlays** sobre la imagen final (tras cámara y zoom, por lo que quedan
-  fijos): texto/suscripción con ventana de tiempo, logo con alfa y marquee
-  PNG transparente redimensionable libremente (tecla `M` en el canvas).
-- **Audio preservado**: el audio del video fuente se copia como AAC en el
-  MP4 final.
-- **Por lote**: una cola de videos genera `<nombre>/<nombre>.mp4` por video
-  con el perfil y patrón actuales — o con un perfil guardado al azar por
-  video si activas esa opción —; acepta rutas pegadas como texto y un fallo
-  no detiene el resto.
-- **Render rápido (VideoToolbox)** en macOS: H.264 ~12 Mbps por hardware,
-  con reintento automático por software si el encoder no está disponible.
-- **Seguro ante fallos**: la publicación es transaccional (el MP4 anterior
-  sobrevive si el render se cancela o falla) y la UI nunca se bloquea
-  durante el procesamiento.
+- **1 to 12 screens** calibrated with corner pinning; optional automatic
+  detection of green chroma surfaces when the photo is loaded (updates the
+  screen count automatically).
+- **Reusable named profiles**: store the background photo, calibration,
+  framings and overlays. Changing the video keeps the calibration.
+- **Multicamera master**: sequential, custom (`1,3,2,4,1`) and reproducible
+  seeded-random patterns (no consecutively repeated cameras); interval and
+  transition in seconds; 7 transitions (cut, crossfade, fade to black, wipe,
+  slide, zoom cross and blur cross, also randomly selectable).
+- **Movement per shot**: progressive zoom and Ken Burns effect (zoom + pan with
+  its own seed, reset on every cut).
+- **Optional CRT effects**: scanlines, phosphor glow and screen curvature,
+  each with adjustable intensity.
+- **Video behind glass/reflections**: the video replaces the green, but
+  non-green CRT reflections and highlights stay on top (only when the surface
+  has enough chroma to separate both layers).
+- **Overlays** on the final image (after camera and zoom, so they stay fixed):
+  text/subscription with a time window, logo with alpha and a freely resizable
+  transparent PNG marquee (key `M` on the canvas).
+- **Preserved audio**: the source video's audio is copied as AAC into the
+  final MP4.
+- **Batch**: a queue of videos generates `<name>/<name>.mp4` per video with the
+  current profile and pattern — or with a randomly chosen saved profile per
+  video if you enable that option —; accepts paths pasted as text and a
+  failure does not stop the rest.
+- **Fast render (VideoToolbox)** on macOS: H.264 at ~12 Mbps by hardware, with
+  automatic software retry if the encoder is unavailable.
+- **Failure-safe**: publication is transactional (the previous MP4 survives if
+  the render is cancelled or fails) and the UI never blocks while processing.
 
-Genera **exactamente un MP4 por trabajo**, nombrado desde el video fuente
-(`<nombre-del-video>.mp4`).
+It generates **exactly one MP4 per job**, named from the source video
+(`<video-name>.mp4`).
 
-## Requisitos
+## Requirements
 
-- Python 3.8 o superior con Tkinter
-- OpenCV y NumPy: `pip install -r requirements.txt`
-- `ffmpeg` y `ffprobe` disponibles en `PATH`
+- Python 3.8 or higher with Tkinter
+- OpenCV and NumPy: `pip install -r requirements.txt`
+- `ffmpeg` and `ffprobe` available in `PATH`
 
-## Uso
+## Usage
 
 ```bash
 python chroma_tv.py
 ```
 
-1. Elige entre 1 y 12 pantallas y carga una imagen de fondo y un video.
-2. Si `Detectar pantallas chroma al cargar` está activo, las superficies
-   verdes se detectan y el selector se actualiza automáticamente; si no,
-   calza las zonas iniciales a mano.
-3. Selecciona una pantalla (o cicla con `Tab` / `Shift+Tab`) y arrastra sus
-   esquinas o el polígono completo; usa los campos X/Y y los controles de
-   traslación, escala y rotación para ajustes exactos.
-4. Ajusta el rectángulo cian de encuadre de cada pantalla: es exactamente lo
-   que entrará en su toma (`Margen por defecto %` y `Restablecer encuadre
-   activo` lo regeneran desde el polígono).
-5. Guarda la calibración con un nombre. Cambiar el video conserva sus puntos.
-6. Configura patrón, zoom, transición, efectos CRT y overlays; usa
-   `Previsualizar máster` (sin audio) para revisar el montaje.
-7. Genera el máster con `Renderizar máster`, un único MP4 con el nombre del
-   video fuente.
+1. Choose between 1 and 12 screens and load a background image and a video.
+2. If `Detect chroma screens on load`
+   is enabled, green surfaces are detected and the selector updates
+   automatically; otherwise, fit the initial zones by hand.
+3. Select a screen (or cycle with `Tab` / `Shift+Tab`) and drag its corners or
+   the whole polygon; use the X/Y fields and the translation, scale and
+   rotation controls for exact adjustments.
+4. Adjust each screen's cyan framing rectangle: it is exactly what will enter
+   its shot (`Default margin %` and
+   `Reset active framing` regenerate it from
+   the polygon).
+5. Save the calibration with a name. Changing the video keeps its points.
+6. Configure pattern, zoom, transition, CRT effects and overlays; use
+   `Preview master` (silent) to review the edit.
+7. Generate the master with `Render master`, a single
+   MP4 named after the source video.
 
-El panel derecho tiene desplazamiento vertical. Si la ventana o pantalla no
-muestra todos los controles, usa la barra lateral o la rueda/trackpad.
+The right panel scrolls vertically. If the window or screen does not show all
+the controls, use the sidebar or the scroll wheel/trackpad.
 
-## Perfiles y datos locales
+## Profiles and local data
 
-Los perfiles se guardan en `config_vertices.json` (versionado, con migración
-automática de versiones anteriores). Cada perfil conserva la ruta completa
-del fondo, la calibración, los encuadres por pantalla y sus overlays
-(texto/suscripción, logo y marquee); **no** guarda el video ni el destino.
-Al cargar un perfil, el fondo y los overlays se restauran automáticamente.
-Las últimas opciones del máster se guardan aparte en `app_settings.json`.
-Ambos archivos son datos locales ignorados por Git y se escriben de forma
-atómica.
+Profiles are saved in `config_vertices.json` (versioned, with automatic
+migration from older versions). Each profile keeps the background's full path,
+the calibration, the per-screen framings and its overlays
+(text/subscription, logo and marquee); it does **not** store the video or the
+destination. When a profile is loaded, the background and overlays are restored
+automatically. The latest master options are stored separately in
+`app_settings.json`. Both files are local data ignored by Git and written
+atomically.
 
-El marquee acepta exclusivamente archivos PNG con canal alfa. Desde la
-pestaña `Overlays` puede posicionarse mediante porcentajes o editarse
-directamente sobre el canvas con la tecla `M`: arrastra el cuerpo para
-moverlo y cualquiera de las cuatro esquinas para cambiar libremente ancho
-y alto.
+The marquee accepts only PNG files with an alpha channel. From the `Overlays`
+tab it can be positioned by percentages or edited directly on the canvas with
+the `M` key: drag its body to move it and any of its four corners to freely
+change width and height.
 
-## Limitaciones conocidas
+## Known limitations
 
-- La detección automática solo funciona con superficies verdes chroma; en
-  fotos sin chroma la calibración es manual.
-- La previsualización no tiene audio ni pausa/seeking; el audio va solo en
-  el MP4 renderizado.
-- El video siempre **rellena** el cuadrilátero destino: aún no hay modos
-  contain/cover que conserven el aspecto del video fuente.
-- La resolución de salida es configurable (`output_size`, por defecto
-  1920×1080) e independiente de la resolución del fondo; los recortes
-  pequeños se escalan Lanczos/Cúbico.
-- Ken Burns usa easing lineal; no hay curvas de aceleración.
-- Sin instalador: se ejecuta desde el código fuente.
+- Automatic detection only works with green chroma surfaces; in photos without
+  chroma, calibration is manual.
+- The preview has no audio and no pause/seeking; audio goes only into the
+  rendered MP4.
+- The video always **fills** the destination quadrilateral: there are not yet
+  contain/cover modes that preserve the source video's aspect ratio.
+- The output resolution is configurable (`output_size`, 1920×1080 by default)
+  and independent of the background resolution; small crops are scaled with
+  Lanczos/Cubic.
+- Ken Burns uses linear easing; there are no acceleration curves.
+- No installer: it runs from the source code.
 
-## Arquitectura
+## Architecture
 
-Tkinter solo en el hilo principal; toda la composición de video ocurre fuera
-de la UI (cola de 2 frames, los obsoletos se descartan). Preview y render
-comparten `MasterDirector` y la misma cadena de efectos.
+Tkinter only on the main thread; all video composition happens outside the UI
+(2-frame queue, stale frames are dropped). Preview and render share
+`MasterDirector` and the same effects chain.
 
-| Módulo | Responsabilidad |
+| Module | Responsibility |
 |---|---|
-| `chromatv/gui.py` + mixins `gui_*` | Shell de la app y paneles (canvas, perfiles, máster, lote, overlays) |
-| `chromatv/geometry.py` | Validación, detección chroma, proyección perspectiva y vistas de cámara |
-| `chromatv/renderer.py` | Secuenciación, transiciones, escritura, audio FFmpeg, publicación transaccional |
-| `chromatv/crt_effects.py` / `ken_burns.py` / `overlays.py` | Efectos posteriores y composición de overlays |
-| `chromatv/persistence.py` | Stores JSON versionados y atómicos |
-| `chromatv/models.py` | Contratos inmutables de settings, perfiles y requests |
+| `chromatv/gui.py` + `gui_*` mixins | App shell and panels (canvas, profiles, master, batch, overlays) |
+| `chromatv/geometry.py` | Validation, chroma detection, perspective projection and camera views |
+| `chromatv/renderer.py` | Sequencing, transitions, writing, FFmpeg audio, transactional publication |
+| `chromatv/crt_effects.py` / `ken_burns.py` / `overlays.py` | Post effects and overlay composition |
+| `chromatv/persistence.py` | Versioned, atomic JSON stores |
+| `chromatv/models.py` | Immutable contracts for settings, profiles and requests |
 
-La decisión y sus consecuencias están en
-[`docs/ADR-0001-architecture.md`](docs/ADR-0001-architecture.md); el estado
-vigente del proyecto, en [`docs/HANDOFF.md`](docs/HANDOFF.md).
+The decision and its consequences are in
+[`docs/ADR-0001-architecture.md`](docs/ADR-0001-architecture.md); the current
+project status is in [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
-## Pruebas
+## Tests
 
-Las pruebas corren headless desde CLI (no abren ventanas):
+The tests run headless from the CLI (they do not open windows):
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-La especificación y el diseño se encuentran en
+The specification and design are in
 [`specs/001-corner-pin-batch`](specs/001-corner-pin-batch/).
 
-## Licencia
+## License
 
-Publicado bajo la licencia MIT — ver [`LICENSE`](LICENSE).
+Released under the MIT License — see [`LICENSE`](LICENSE).

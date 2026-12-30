@@ -46,18 +46,18 @@ def _draw_text(frame: np.ndarray, item: TextOverlay, padding: int = 12) -> np.nd
 def _load_logo(path: str) -> np.ndarray:
     logo = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if logo is None:
-        raise ValueError("No se pudo cargar el logo: %s" % path)
+        raise ValueError("Could not load the logo: %s" % path)
     return logo
 
 
 def _load_transparent_png(path: str) -> np.ndarray:
     if not path.lower().endswith(".png"):
-        raise ValueError("El marquee debe ser un archivo PNG transparente.")
+        raise ValueError("The marquee must be a transparent PNG file.")
     image = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if image is None:
-        raise ValueError("No se pudo cargar el marquee: %s" % path)
+        raise ValueError("Could not load the marquee: %s" % path)
     if image.ndim != 3 or image.shape[2] != 4:
-        raise ValueError("El marquee debe ser un PNG con canal alfa/transparencia.")
+        raise ValueError("The marquee must be a PNG with an alpha/transparency channel.")
     return image
 
 

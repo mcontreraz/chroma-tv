@@ -76,10 +76,10 @@ class CanvasMixin:
         try:
             capture = cv2.VideoCapture(video_path)
             if not capture.isOpened():
-                raise ValueError("No se pudo abrir el video.")
+                raise ValueError("Could not open the video.")
             ok, frame = capture.read()
             if not ok or frame is None:
-                raise ValueError("El video no tiene frames legibles.")
+                raise ValueError("The video has no readable frames.")
             self.preview_frame = frame
             self.master_preview_image = None
             self.video_fps = max(1.0, capture.get(cv2.CAP_PROP_FPS))
@@ -87,7 +87,7 @@ class CanvasMixin:
             if quiet:
                 self._refresh_preview()
             else:
-                self.status_var.set("Video cargado.")
+                self.status_var.set("Video loaded.")
         except Exception as exc:
             if not quiet:
                 messagebox.showerror("Video", str(exc))
@@ -102,7 +102,7 @@ class CanvasMixin:
         try:
             video_path = self.video_var.get()
             if not video_path:
-                raise ValueError("Selecciona un video.")
+                raise ValueError("Select a video.")
             settings = self._master_settings()
             background = self.background
             vertices = self.vertices
@@ -110,9 +110,9 @@ class CanvasMixin:
             self.framing_rects = rects
             framing_rects = rects
             if background is None or vertices is None:
-                raise ValueError("Carga un fondo y ajusta las pantallas.")
+                raise ValueError("Load a background and adjust the screens.")
         except Exception as exc:
-            messagebox.showerror("Previsualización", str(exc))
+            messagebox.showerror("Preview", str(exc))
             return
         self.master_preview_running = True
         if hasattr(self, "preview_master_button"):
@@ -133,7 +133,7 @@ class CanvasMixin:
         def worker():
             capture = cv2.VideoCapture(video_path)
             if not capture.isOpened():
-                self._queue_preview_item((generation, "error", "No se pudo abrir el video."))
+                self._queue_preview_item((generation, "error", "Could not open the video."))
                 return
             fps = float(capture.get(cv2.CAP_PROP_FPS)) or 30.0
             fps = fps if fps > 0 else 30.0
@@ -225,18 +225,18 @@ class CanvasMixin:
                 self.master_preview_index = frame_index
                 self.master_preview_fps = fps
                 self.status_var.set(
-                    "Previsualizando máster — cámara %d — %.1f s (sin audio)"
+                    "Previewing master — camera %d — %.1f s (no audio)"
                     % (camera, frame_index / fps)
                 )
                 self._refresh_preview()
             elif kind == "done":
                 self._stop_master_preview()
-                self.status_var.set("Previsualización finalizada.")
+                self.status_var.set("Preview finished.")
                 return
             elif kind == "error":
                 message = latest[2]
                 self._stop_master_preview()
-                messagebox.showerror("Previsualización", message)
+                messagebox.showerror("Preview", message)
                 return
         if self.master_preview_running:
             self.master_preview_job = self.root.after(30, self._poll_preview_frames)
@@ -277,7 +277,7 @@ class CanvasMixin:
             self.canvas.create_text(
                 max(1, self.canvas.winfo_width()) / 2,
                 max(1, self.canvas.winfo_height()) / 2,
-                text="Carga una imagen de fondo para comenzar",
+                text="Load a background image to get started",
                 fill="#cccccc",
                 font=("TkDefaultFont", 16),
             )
@@ -362,7 +362,7 @@ class CanvasMixin:
                 self.canvas.create_text(
                     offset_x + x0 * scale + 8,
                     offset_y + y0 * scale + 8,
-                    text="Encuadre %d" % (index + 1),
+                    text="Framing %d" % (index + 1),
                     fill=color,
                     anchor="nw",
                     font=("TkDefaultFont", 11, "bold"),
@@ -383,7 +383,7 @@ class CanvasMixin:
                     )
                     self.canvas.create_text(
                         bottom_cx + 14, bottom_cy,
-                        text="arrastra para estirar",
+                        text="drag to stretch",
                         fill=color,
                         anchor="w",
                         font=("TkDefaultFont", 9, "bold"),
@@ -420,11 +420,11 @@ class CanvasMixin:
                 if vertices_active and index == active:
                     self.canvas.create_text(cx + 10, cy - 10, text=POINT_NAMES[point_index], fill="white")
         if vertices_active:
-            mode_label, mode_color = "MODO: VÉRTICES [V]", "#35e06f"
+            mode_label, mode_color = "MODE: VERTICES [V]", "#35e06f"
         elif framing_active:
-            mode_label, mode_color = "MODO: ENCUADRE [F]", "#28d7ff"
+            mode_label, mode_color = "MODE: FRAMING [F]", "#28d7ff"
         else:
-            mode_label, mode_color = "MODO: MARQUEE [M]", "#ffbf2f"
+            mode_label, mode_color = "MODE: MARQUEE [M]", "#ffbf2f"
         self.canvas.create_text(
             offset_x + 10,
             offset_y + shown_h - 30,
@@ -433,7 +433,7 @@ class CanvasMixin:
             anchor="sw",
             font=("TkDefaultFont", 13, "bold"),
         )
-        hint = "[V] vértices   [F] encuadre   [M] marquee"
+        hint = "[V] vertices   [F] framing   [M] marquee"
         self.canvas.create_text(
             offset_x + 12,
             offset_y + shown_h - 10,
@@ -471,13 +471,13 @@ class CanvasMixin:
         self.edit_mode = mode
         self._refresh_preview()
         if mode == "framing":
-            self.status_var.set("Modo encuadre (cyan). Presiona V para editar vértices verdes.")
+            self.status_var.set("Framing mode (cyan). Press V to edit the green vertices.")
         elif mode == "marquee":
             self.status_var.set(
-                "Modo marquee (amarillo). Arrastra el cuerpo o cualquiera de sus esquinas."
+                "Marquee mode (yellow). Drag the body or any of its corners."
             )
         else:
-            self.status_var.set("Modo vértices (verde TL/TR/BR/BL). Presiona F para encuadrar.")
+            self.status_var.set("Vertex mode (green TL/TR/BR/BL). Press F to frame.")
 
     # ------------------------------------------------------------------
     # Canvas interaction (press / motion / release)
@@ -758,7 +758,7 @@ class CanvasMixin:
 
     @staticmethod
     def _geometry_error(exc: Exception) -> None:
-        messagebox.showerror("Geometría inválida", str(exc))
+        messagebox.showerror("Invalid geometry", str(exc))
 
     @staticmethod
     def _normalize_rect_tuple(rect):

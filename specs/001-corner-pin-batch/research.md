@@ -1,99 +1,101 @@
-# Research: Editor CRT Multicámara y Batch
+# Research: Multicam CRT Editor and Batch
 
-## Vista previa sin Pillow
+## Preview without Pillow
 
-**Decision**: convertir frames BGR a RGB, redimensionarlos con OpenCV y entregar
-PPM en memoria a `tkinter.PhotoImage`.
+**Decision**: convert BGR frames to RGB, resize them with OpenCV and deliver
+in-memory PPM to `tkinter.PhotoImage`.
 
-**Rationale**: mantiene las dependencias del SDD y funciona desde Python 3.8.
+**Rationale**: keeps the SDD dependencies and works from Python 3.8.
 
-**Alternatives considered**: Pillow facilita la conversión, pero agrega una
-dependencia que no es necesaria.
+**Alternatives considered**: Pillow makes conversion easier, but adds a
+dependency that is not necessary.
 
 ## Audio
 
-**Decision**: OpenCV escribe video temporal y FFmpeg copia ese stream mientras
-codifica la pista de audio original a AAC con mapeo opcional.
+**Decision**: OpenCV writes temporary video and FFmpeg copies that stream while
+encoding the original audio track to AAC with optional mapping.
 
-**Rationale**: OpenCV no conserva audio; el mapeo opcional también soporta
-fuentes silenciosas.
+**Rationale**: OpenCV does not preserve audio; optional mapping also supports
+silent sources.
 
-**Alternatives considered**: PyAV agrega complejidad; omitir audio contradice el
-requisito.
+**Alternatives considered**: PyAV adds complexity; omitting audio contradicts the
+requirement.
 
-## Máster
+## Master
 
-**Decision**: seleccionar el cuadrante durante la misma pasada de composición y
-escribir únicamente el frame elegido cuando la salida es master-only.
+**Decision**: select the quadrant during the same composition pass and write
+only the chosen frame when the output is master-only.
 
-**Rationale**: evita crear y releer 4×N cámaras en batch.
+**Rationale**: avoids creating and re-reading 4×N cameras in batch.
 
-**Alternatives considered**: concatenar cámaras al final multiplica I/O y espacio.
+**Alternatives considered**: concatenating cameras at the end multiplies I/O and
+space.
 
-## Preview y efectos
+## Preview and effects
 
-**Decision**: usar un único `MasterDirector` para seleccionar cámara, aplicar zoom
-central progresivo y componer corte, crossfade o fade a negro tanto en preview
-como en render.
+**Decision**: use a single `MasterDirector` to select the camera, apply
+progressive central zoom and composite cut, crossfade or fade to black in both
+preview and render.
 
-**Rationale**: evita divergencias entre aprobación visual y archivo final.
+**Rationale**: avoids divergences between visual approval and the final file.
 
-**Alternatives considered**: filtros FFmpeg posteriores no permiten reutilizar la
-misma representación visual de forma simple en el canvas.
+**Alternatives considered**: later FFmpeg filters do not simply allow reusing
+the same visual representation on the canvas.
 
-## Cantidad variable y detección
+## Variable count and detection
 
-**Decision**: admitir 1–12 polígonos. Cuando el usuario habilita chroma, segmentar
-verde en HSV, limpiar la máscara, obtener contornos grandes, aproximar cuatro
-esquinas y ordenarlos por filas. Sin chroma se usa una cuadrícula editable.
+**Decision**: support 1–12 polygons. When the user enables chroma, segment green
+in HSV, clean the mask, obtain large contours, approximate four corners and sort
+them by rows. Without chroma, an editable grid is used.
 
-**Rationale**: la segmentación por color es determinista para las imágenes del
-proyecto; la detección genérica de “pantallas” confundiría otros rectángulos.
+**Rationale**: color segmentation is deterministic for the project's images;
+generic “screen” detection would confuse other rectangles.
 
-**Alternatives considered**: detección universal por bordes no ofrece confianza
-suficiente sin un modelo especializado.
+**Alternatives considered**: universal edge detection does not offer enough
+confidence without a specialized model.
 
-## Encuadre automático
+## Automatic framing
 
-**Decision**: calcular un rectángulo ajustado al bounding box del polígono,
-expandirlo con un margen configurable, imponer el aspect ratio de salida y
-escalar el recorte a la resolución fija configurada en `output_size`. Mostrar el
-rectángulo en cian en el editor.
+**Decision**: compute a rectangle fitted to the polygon's bounding box, expand
+it with a configurable margin, impose the output aspect ratio and scale the crop
+to the fixed resolution configured in `output_size`. Show the rectangle in cyan
+in the editor.
 
-**Rationale**: conserva la resolución previa, elimina la dependencia del grid 2×2
-y evita incluir CRT vecinos en una misma toma.
+**Rationale**: preserves the previous resolution, eliminates dependence on the
+2×2 grid and avoids including neighboring CRTs in the same shot.
 
-## Preview no bloqueante
+## Non-blocking preview
 
-**Decision**: capturar, componer y dirigir frames en un worker daemon; entregar a
-Tkinter mediante una cola de tamaño dos que descarta frames atrasados.
+**Decision**: capture, composite and direct frames in a daemon worker; deliver
+to Tkinter through a two-size queue that drops late frames.
 
-**Rationale**: el canvas permanece interactivo aunque la composición sea más
-lenta que el FPS fuente y la memoria queda acotada.
+**Rationale**: the canvas stays interactive even if composition is slower than
+the source FPS and memory stays bounded.
 
-## Video detrás del CRT
+## Video behind the CRT
 
-**Decision**: dentro de cada polígono con cobertura chroma suficiente, reemplazar
-verde con el frame proyectado y restaurar encima los píxeles no verdes originales.
+**Decision**: inside each polygon with sufficient chroma coverage, replace green
+with the projected frame and restore the original non-green pixels on top.
 
-**Rationale**: conserva reflejos y marcas del vidrio sin permitir que una pantalla
-no-chroma tape completamente el video.
+**Rationale**: preserves glass reflections and marks without letting a
+non-chroma screen completely cover the video.
 
-## Persistencia
+## Persistence
 
-**Decision**: JSON versionado escrito a un archivo hermano temporal seguido por
-reemplazo atómico.
+**Decision**: versioned JSON written to a temporary sibling file followed by
+atomic replacement.
 
-**Rationale**: una interrupción no puede truncar perfiles válidos.
+**Rationale**: an interruption cannot truncate valid profiles.
 
-**Alternatives considered**: un archivo por perfil complica selección y migración.
+**Alternatives considered**: one file per profile complicates selection and
+migration.
 
-## Concurrencia
+## Concurrency
 
-**Decision**: un worker `threading.Thread`, eventos de cancelación y una cola de
-eventos consultada mediante `root.after`.
+**Decision**: one `threading.Thread` worker, cancellation events and an event
+queue polled via `root.after`.
 
-**Rationale**: Tkinter exige acceso a widgets desde el hilo principal.
+**Rationale**: Tkinter requires widget access from the main thread.
 
-**Alternatives considered**: multiproceso agrega serialización de frames y no es
-necesario para un único trabajo activo.
+**Alternatives considered**: multiprocessing adds frame serialization and is not
+necessary for a single active job.

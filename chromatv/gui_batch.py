@@ -39,15 +39,15 @@ class BatchPanelMixin:
         toolbar = ttk.Frame(parent)
         toolbar.pack(fill="x", pady=(0, 6))
         for text, command in (
-            ("Agregar videos", self._batch_add),
-            ("Quitar", self._batch_remove),
-            ("Subir", lambda: self._batch_move(-1)),
-            ("Bajar", lambda: self._batch_move(1)),
+            ("Add videos", self._batch_add),
+            ("Remove", self._batch_remove),
+            ("Move up", lambda: self._batch_move(-1)),
+            ("Move down", lambda: self._batch_move(1)),
         ):
             button = ttk.Button(toolbar, text=text, command=command)
             button.pack(side="left", padx=(0, 5))
             self.action_buttons.append(button)
-        start = ttk.Button(toolbar, text="Iniciar lote", command=self._start_batch)
+        start = ttk.Button(toolbar, text="Start batch", command=self._start_batch)
         start.pack(side="right")
         self.action_buttons.append(start)
 
@@ -55,11 +55,11 @@ class BatchPanelMixin:
         self.batch_tree = ttk.Treeview(parent, columns=columns, show="headings", selectmode="extended")
         headings = {
             "file": "Video",
-            "profile": "Perfil",
+            "profile": "Profile",
             "frames": "Frames",
-            "status": "Estado",
-            "progress": "Progreso",
-            "message": "Detalle",
+            "status": "Status",
+            "progress": "Progress",
+            "message": "Detail",
         }
         widths = {"file": 300, "profile": 120, "frames": 70, "status": 90, "progress": 70, "message": 340}
         for name in columns:
@@ -70,35 +70,35 @@ class BatchPanelMixin:
         controls = ttk.Frame(parent)
         controls.pack(fill="x", pady=(6, 0))
         self.cancel_current_button = ttk.Button(
-            controls, text="Cancelar video actual", command=self._cancel_current_batch, state="disabled"
+            controls, text="Cancel current video", command=self._cancel_current_batch, state="disabled"
         )
         self.cancel_current_button.pack(side="left")
         self.cancel_batch_button = ttk.Button(
-            controls, text="Cancelar lote", command=self._cancel_entire_batch, state="disabled"
+            controls, text="Cancel batch", command=self._cancel_entire_batch, state="disabled"
         )
         self.cancel_batch_button.pack(side="left", padx=5)
 
         paste_frame = ttk.Frame(parent)
         paste_frame.pack(fill="x", pady=(6, 4))
-        ttk.Label(paste_frame, text="Pegar paths (uno por línea):").pack(anchor="w")
+        ttk.Label(paste_frame, text="Paste paths (one per line):").pack(anchor="w")
         self.batch_paste_text = tk.Text(paste_frame, height=3, width=80)
         self.batch_paste_text.pack(fill="x", pady=(2, 4))
         ttk.Button(
-            paste_frame, text="Agregar desde texto", command=self._batch_add_from_text
+            paste_frame, text="Add from text", command=self._batch_add_from_text
         ).pack(side="left")
         ttk.Button(
-            paste_frame, text="Limpiar", command=lambda: self.batch_paste_text.delete("1.0", "end")
+            paste_frame, text="Clear", command=lambda: self.batch_paste_text.delete("1.0", "end")
         ).pack(side="left", padx=4)
 
         self.batch_profile_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             controls,
-            text="Asignar perfil aleatorio a cada video",
+            text="Assign a random profile to each video",
             variable=self.batch_profile_var,
         ).pack(side="left", padx=10)
         ttk.Label(
             controls,
-            text="El lote usa el fondo, el perfil y las opciones de máster actuales.",
+            text="The batch uses the current background, profile, and master options.",
         ).pack(side="right")
 
     # ------------------------------------------------------------------
@@ -123,12 +123,12 @@ class BatchPanelMixin:
             added += 1
         if added:
             self._refresh_batch_tree()
-            self.status_var.set("Se agregaron %d video(s) desde el texto." % added)
+            self.status_var.set("Added %d video(s) from the text." % added)
 
     def _batch_add(self) -> None:
         paths = filedialog.askopenfilenames(
-            title="Agregar videos al lote",
-            filetypes=[("Videos", "*.mp4 *.mov *.mkv *.avi *.m4v *.webm"), ("Todos", "*.*")],
+            title="Add videos to batch",
+            filetypes=[("Videos", "*.mp4 *.mov *.mkv *.avi *.m4v *.webm"), ("All files", "*.*")],
         )
         existing = {item.source_path for item in self.batch_items}
         for path in paths:
@@ -182,7 +182,7 @@ class BatchPanelMixin:
             import random
             if len(self.profiles) < 2:
                 messagebox.showinfo(
-                    "Lote", "Necesitas al menos dos perfiles para asignar aleatoriamente."
+                    "Batch", "You need at least two profiles to assign randomly."
                 )
                 return
             for item in self.batch_items:
@@ -190,7 +190,7 @@ class BatchPanelMixin:
             self._refresh_batch_tree()
 
         if not self.batch_items:
-            messagebox.showinfo("Lote", "Agrega al menos un video.")
+            messagebox.showinfo("Batch", "Add at least one video.")
             return
         try:
             self._stop_master_preview()
@@ -199,7 +199,7 @@ class BatchPanelMixin:
             first_request = self._batch_request_for(first_item, settings)
             self.settings_store.save(settings)
         except Exception as exc:
-            messagebox.showerror("No se puede iniciar", str(exc))
+            messagebox.showerror("Cannot start", str(exc))
             return
 
         destinations = allocate_batch_destinations(
@@ -218,8 +218,8 @@ class BatchPanelMixin:
         skip = set()
         if conflicts:
             answer = messagebox.askyesnocancel(
-                "Conflictos del lote",
-                "Hay %d máster(es) existentes.\n\nSí: reemplazar todos\nNo: omitir todos\nCancelar: no iniciar"
+                "Batch conflicts",
+                "There are %d existing master(s).\n\nYes: replace all\nNo: skip all\nCancel: do not start"
                 % len(conflicts),
             )
             if answer is None:
@@ -240,17 +240,17 @@ class BatchPanelMixin:
             for index, item in enumerate(self.batch_items):
                 if self.cancel_batch_event.is_set():
                     for remaining in range(index, len(self.batch_items)):
-                        self._batch_emit_item(remaining, BatchStatus.CANCELLED, 0, "Lote cancelado.")
+                        self._batch_emit_item(remaining, BatchStatus.CANCELLED, 0, "Batch canceled.")
                         counts[BatchStatus.CANCELLED] += 1
                     break
                 if index in skip:
-                    self._batch_emit_item(index, BatchStatus.SKIPPED, 100, "Salida existente omitida.")
+                    self._batch_emit_item(index, BatchStatus.SKIPPED, 100, "Existing output skipped.")
                     counts[BatchStatus.SKIPPED] += 1
                     finished_weight += weights[index]
                     continue
                 current_cancel = threading.Event()
                 self.current_cancel_event = current_cancel
-                detail = "perfil '%s'" % item.profile_name if item.profile_name else ""
+                detail = "profile '%s'" % item.profile_name if item.profile_name else ""
                 self._batch_emit_item(index, BatchStatus.PROCESSING, 0, detail)
                 try:
                     request = self._batch_request_for(item, settings)
@@ -279,11 +279,11 @@ class BatchPanelMixin:
                         index,
                         BatchStatus.COMPLETED,
                         100,
-                        "%s creado." % output_filename(item.source_path, item.profile_name),
+                        "%s created." % output_filename(item.source_path, item.profile_name),
                     )
                     counts[BatchStatus.COMPLETED] += 1
                 except RenderCancelled:
-                    self._batch_emit_item(index, BatchStatus.CANCELLED, item.progress, "Video cancelado.")
+                    self._batch_emit_item(index, BatchStatus.CANCELLED, item.progress, "Video canceled.")
                     counts[BatchStatus.CANCELLED] += 1
                 except Exception as exc:
                     self._batch_emit_item(index, BatchStatus.FAILED, item.progress, str(exc))
@@ -292,7 +292,7 @@ class BatchPanelMixin:
                 self.event_queue.put(RenderEvent("progress", finished_weight * 100.0 / total_weight))
             self.current_cancel_event = None
             summary = ", ".join("%s: %d" % (status.value, count) for status, count in counts.items() if count)
-            self.event_queue.put(RenderEvent("batch_done", 100.0, summary or "Lote finalizado."))
+            self.event_queue.put(RenderEvent("batch_done", 100.0, summary or "Batch finished."))
 
         threading.Thread(target=worker, daemon=True, name="chromatv-batch").start()
 
@@ -305,15 +305,15 @@ class BatchPanelMixin:
             (p for p in self.profiles if p.name == item.profile_name), None
         )
         if profile is None:
-            raise ValueError("Perfil no encontrado: %s" % item.profile_name)
+            raise ValueError("Profile not found: %s" % item.profile_name)
         if not profile.background_path:
             raise ValueError(
-                "El perfil '%s' no tiene fondo asociado." % item.profile_name
+                "Profile '%s' has no associated background." % item.profile_name
             )
         background = cv2.imread(profile.background_path, cv2.IMREAD_COLOR)
         if background is None:
             raise ValueError(
-                "No se pudo cargar el fondo del perfil '%s': %s"
+                "Could not load the background for profile '%s': %s"
                 % (item.profile_name, profile.background_path)
             )
         height = background.shape[0] - background.shape[0] % 2
@@ -350,11 +350,11 @@ class BatchPanelMixin:
     def _cancel_current_batch(self) -> None:
         if self.current_cancel_event:
             self.current_cancel_event.set()
-            self.status_var.set("Cancelando video actual; el lote continuará…")
+            self.status_var.set("Canceling current video; the batch will continue…")
 
     def _cancel_entire_batch(self) -> None:
         if self.cancel_batch_event:
             self.cancel_batch_event.set()
         if self.current_cancel_event:
             self.current_cancel_event.set()
-        self.status_var.set("Cancelando lote…")
+        self.status_var.set("Canceling batch…")

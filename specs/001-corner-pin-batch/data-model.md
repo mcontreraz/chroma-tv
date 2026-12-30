@@ -2,63 +2,63 @@
 
 ## CalibrationProfile
 
-- `id`: UUID string estable.
-- `name`: string no vacío, único sin distinguir mayúsculas.
-- `background_name`: nombre informativo del archivo.
-- `background_size`: `[width, height]`, enteros positivos.
-- `vertices`: entre 1 y 12 polígonos; cada uno tiene cuatro pares `[x, y]` finitos.
+- `id`: stable UUID string.
+- `name`: non-empty string, unique case-insensitively.
+- `background_name`: informational file name.
+- `background_size`: `[width, height]`, positive integers.
+- `vertices`: between 1 and 12 polygons; each has four finite `[x, y]` pairs.
 
-Estados: creado → modificado (dirty) → guardado; puede eliminarse excepto durante
-un render que use su snapshot.
+States: created → modified (dirty) → saved; it can be deleted except during a
+render that uses its snapshot.
 
 ## MasterEditSettings
 
-- `mode`: `sequential`, `custom` o `random`.
-- `interval_seconds`: número finito mayor que cero.
-- `custom_sequence`: lista no vacía de enteros 1–4.
-- `seed`: entero.
+- `mode`: `sequential`, `custom` or `random`.
+- `interval_seconds`: finite number greater than zero.
+- `custom_sequence`: non-empty list of integers 1–4.
+- `seed`: integer.
 - `transition`: `cut`, `crossfade`, `fade_black`, `wipe`, `slide`, `zoom_cross`
-  o `blur_cross`.
-- `transition_seconds`: número no negativo y menor que la toma.
-- `zoom_enabled`: booleano.
-- `zoom_percent`: número entre 0 y 50.
-- `video_behind_screen`: conserva detalles no verdes sobre el video cuando el
-  polígono contiene chroma suficiente.
-- `framing_padding_percent`: expansión del encuadre alrededor del polígono entre
-  0 y 200 antes de imponer la relación de aspecto de salida.
-- `output_size`: `[width, height]` pares enteros, mínimo 2×2; define la resolución
-  fija del video de salida independientemente del fondo.
+  or `blur_cross`.
+- `transition_seconds`: non-negative number smaller than the shot.
+- `zoom_enabled`: boolean.
+- `zoom_percent`: number between 0 and 50.
+- `video_behind_screen`: preserves non-green details above the video when the
+  polygon contains sufficient chroma.
+- `framing_padding_percent`: expansion of the framing around the polygon between
+  0 and 200 before imposing the output aspect ratio.
+- `output_size`: `[width, height]` even integers, minimum 2×2; defines the fixed
+  resolution of the output video independently of the background.
 - `ken_burns_enabled`, `ken_burns_zoom_start`, `ken_burns_zoom_end`, `ken_burns_seed`:
-  activan y configuran un efecto Ken Burns (zoom+pan sutil) sobre el máster
-- `fast_render_enabled`: solicita codificación H.264 por VideoToolbox con fallback
-  automático al pipeline compatible por software.
-  final, reproducible en preview y render.
+  enable and configure a Ken Burns effect (subtle zoom+pan) on the master,
+  reproducible in preview and render.
+- `fast_render_enabled`: requests H.264 encoding via VideoToolbox with automatic
+  fallback to the software-compatible pipeline.
 - `crt_scanlines_enabled`, `crt_scanlines_intensity`, `crt_glow_enabled`,
   `crt_glow_intensity`, `crt_curvature_enabled`, `crt_curvature_amount`:
-  activan efectos CRT sobre el video fuente antes de componerlo en las pantallas,
-  sin afectar la foto de fondo.
+  enable CRT effects on the source video before compositing it onto the screens,
+  without affecting the background photo.
 
 ## RenderRequest
 
-- rutas de fondo, fuente y directorio de salida;
-- snapshot inmutable de `vertices`;
-- `MasterEditSettings`; toda solicitud produce únicamente `<video-name>.mp4`;
-- política de reemplazo ya resuelta por la UI.
+- background, source and output directory paths;
+- immutable snapshot of `vertices`;
+- `MasterEditSettings`; every request produces only `<video-name>.mp4`;
+- replacement policy already resolved by the UI.
 
 ## RenderEvent
 
-- `kind`: `status`, `progress`, `completed`, `failed` o `cancelled`;
-- `progress`: 0–100 cuando aplica;
-- `message` y lista opcional de salidas.
+- `kind`: `status`, `progress`, `completed`, `failed` or `cancelled`;
+- `progress`: 0–100 when applicable;
+- `message` and optional list of outputs.
 
 ## BatchItem
 
-- ruta fuente y subcarpeta de destino;
-- estado: pending → processing → completed/failed/skipped/cancelled;
-- progreso, mensaje y frame count estimado.
+- source path and destination subfolder;
+- state: pending → processing → completed/failed/skipped/cancelled;
+- progress, message and estimated frame count.
 
 ## Persisted Stores
 
-`config_vertices.json` contiene `version`, `active_profile` y `profiles`.
-`app_settings.json` contiene `version` y las preferencias de máster. Ningún store
-contiene rutas de videos de entrada ni la cola batch.
+`config_vertices.json` contains `version`, `active_profile` and `profiles`.
+`app_settings.json` contains `version` and the master preferences. No store
+contains input video paths or the batch queue.

@@ -32,19 +32,19 @@ class TextOverlay:
 
     def validate(self) -> None:
         if not self.text.strip():
-            raise ValueError("El texto del overlay no puede estar vacío.")
+            raise ValueError("The overlay text cannot be empty.")
         if self.anchor not in OVERLAY_ANCHORS:
-            raise ValueError("Anclaje de texto no válido: %s" % self.anchor)
+            raise ValueError("Invalid text anchor: %s" % self.anchor)
         if self.font_scale <= 0:
-            raise ValueError("El tamaño de fuente debe ser positivo.")
+            raise ValueError("The font size must be positive.")
         if self.thickness < 1:
-            raise ValueError("El grosor debe ser al menos 1.")
+            raise ValueError("The thickness must be at least 1.")
         if self.start_seconds < 0 or self.end_seconds < 0:
-            raise ValueError("Los tiempos no pueden ser negativos.")
+            raise ValueError("Times cannot be negative.")
         if self.end_seconds > 0 and self.end_seconds < self.start_seconds:
-            raise ValueError("El fin del texto no puede ser anterior al inicio.")
+            raise ValueError("The text end cannot be before its start.")
         if len(self.color) != 3 or not all(0 <= c <= 255 for c in self.color):
-            raise ValueError("El color debe ser (B, G, R) con valores 0-255.")
+            raise ValueError("The color must be (B, G, R) with values 0-255.")
 
 
 @dataclass(frozen=True)
@@ -57,15 +57,15 @@ class LogoOverlay:
 
     def validate(self) -> None:
         if not self.path.strip():
-            raise ValueError("La ruta del logo no puede estar vacía.")
+            raise ValueError("The logo path cannot be empty.")
         if self.anchor not in OVERLAY_ANCHORS:
-            raise ValueError("Anclaje de logo no válido: %s" % self.anchor)
+            raise ValueError("Invalid logo anchor: %s" % self.anchor)
         if self.scale_percent <= 0:
-            raise ValueError("La escala del logo debe ser positiva.")
+            raise ValueError("The logo scale must be positive.")
         if not 0.0 < self.opacity <= 1.0:
-            raise ValueError("La opacidad debe estar entre 0 y 1.")
+            raise ValueError("Opacity must be between 0 and 1.")
         if self.padding < 0:
-            raise ValueError("El padding no puede ser negativo.")
+            raise ValueError("Padding cannot be negative.")
 
 
 @dataclass(frozen=True)
@@ -78,16 +78,16 @@ class MarqueeOverlay:
 
     def validate(self) -> None:
         if not self.path.strip():
-            raise ValueError("La ruta del marquee no puede estar vacía.")
+            raise ValueError("The marquee path cannot be empty.")
         if not self.path.lower().endswith(".png"):
-            raise ValueError("El marquee debe ser un archivo PNG transparente.")
+            raise ValueError("The marquee must be a transparent PNG file.")
         values = (self.x, self.y, self.width, self.height)
         if not all(isinstance(value, (int, float)) for value in values):
-            raise ValueError("La posición y tamaño del marquee deben ser numéricos.")
+            raise ValueError("The marquee position and size must be numeric.")
         if self.x < 0 or self.y < 0 or self.width <= 0 or self.height <= 0:
-            raise ValueError("La posición y tamaño del marquee no son válidos.")
+            raise ValueError("The marquee position and size are invalid.")
         if self.x + self.width > 1.0 or self.y + self.height > 1.0:
-            raise ValueError("El marquee debe permanecer dentro de la imagen.")
+            raise ValueError("The marquee must stay within the image.")
 
 
 @dataclass(frozen=True)
@@ -110,12 +110,12 @@ class OverlaySettings:
 
 
 class BatchStatus(str, Enum):
-    PENDING = "Pendiente"
-    PROCESSING = "Procesando"
-    COMPLETED = "Completado"
-    FAILED = "Fallido"
-    SKIPPED = "Omitido"
-    CANCELLED = "Cancelado"
+    PENDING = "Pending"
+    PROCESSING = "Processing"
+    COMPLETED = "Completed"
+    FAILED = "Failed"
+    SKIPPED = "Skipped"
+    CANCELLED = "Canceled"
 
 
 @dataclass(frozen=True)
@@ -160,44 +160,44 @@ class MasterEditSettings:
 
     def validate(self) -> None:
         if self.mode not in ("sequential", "custom", "random"):
-            raise ValueError("Modo de máster no válido.")
+            raise ValueError("Invalid master mode.")
         if self.interval_seconds <= 0:
-            raise ValueError("El intervalo debe ser mayor que cero.")
+            raise ValueError("The interval must be greater than zero.")
         if self.mode == "custom" and (
             not self.custom_sequence or any(c < 1 for c in self.custom_sequence)
         ):
-            raise ValueError("La secuencia debe contener números de pantalla positivos.")
+            raise ValueError("The sequence must contain positive screen numbers.")
         if self.transition not in ALL_TRANSITIONS:
-            raise ValueError("La transición seleccionada no es válida.")
+            raise ValueError("The selected transition is invalid.")
         if self.transition_seconds < 0:
-            raise ValueError("La transición no puede tener duración negativa.")
+            raise ValueError("The transition cannot have a negative duration.")
         if self.transition != "cut" and self.transition_seconds >= self.interval_seconds:
-            raise ValueError("La transición debe durar menos que cada toma.")
+            raise ValueError("The transition must be shorter than each shot.")
         if not 0 <= self.zoom_percent <= 50:
-            raise ValueError("El zoom debe estar entre 0% y 50%.")
+            raise ValueError("Zoom must be between 0% and 50%.")
         if not 0 <= self.framing_padding_percent <= 200:
-            raise ValueError("El margen de encuadre debe estar entre 0% y 200%.")
+            raise ValueError("The framing margin must be between 0% and 200%.")
         if not isinstance(self.output_size, (list, tuple)) or len(self.output_size) != 2:
-            raise ValueError("La resolución de salida debe ser (ancho, alto).")
+            raise ValueError("The output resolution must be (width, height).")
         out_w, out_h = int(self.output_size[0]), int(self.output_size[1])
         if out_w < 2 or out_h < 2:
-            raise ValueError("La resolución de salida debe ser al menos 2x2.")
+            raise ValueError("The output resolution must be at least 2x2.")
         if out_w % 2 != 0 or out_h % 2 != 0:
-            raise ValueError("La resolución de salida requiere dimensiones pares.")
+            raise ValueError("The output resolution requires even dimensions.")
         if self.ken_burns_zoom_start < 1.0 or self.ken_burns_zoom_end < 1.0:
-            raise ValueError("El zoom de Ken Burns debe ser al menos 1.0 (sin zoom).")
+            raise ValueError("Ken Burns zoom must be at least 1.0 (no zoom).")
         if self.ken_burns_zoom_start > 2.0 or self.ken_burns_zoom_end > 2.0:
-            raise ValueError("El zoom de Ken Burns no puede superar 2.0.")
+            raise ValueError("Ken Burns zoom cannot exceed 2.0.")
         if not 0.0 <= self.crt_scanlines_intensity <= 1.0:
-            raise ValueError("La intensidad de scanlines debe estar entre 0 y 1.")
+            raise ValueError("Scanlines intensity must be between 0 and 1.")
         if not 0.0 <= self.crt_glow_intensity <= 1.0:
-            raise ValueError("La intensidad de glow debe estar entre 0 y 1.")
+            raise ValueError("Glow intensity must be between 0 and 1.")
         if not 0.0 <= self.crt_curvature_amount <= 0.5:
-            raise ValueError("La curvatura debe estar entre 0 y 0.5.")
+            raise ValueError("Curvature must be between 0 and 0.5.")
         if self.random_transitions:
             if not 1 <= len(self.random_transition_pool) <= len(ALL_TRANSITIONS):
                 raise ValueError(
-                    "Selecciona al menos una transición para el sorteo aleatorio."
+                    "Select at least one transition for the random draw."
                 )
             invalid = [
                 name
@@ -206,14 +206,14 @@ class MasterEditSettings:
             ]
             if invalid:
                 raise ValueError(
-                    "Transiciones de sorteo no válidas: %s" % ", ".join(sorted(invalid))
+                    "Invalid random-draw transitions: %s" % ", ".join(sorted(invalid))
                 )
             has_blend = any(
                 name != "cut" for name in self.random_transition_pool
             )
             if has_blend and self.transition_seconds >= self.interval_seconds:
                 raise ValueError(
-                    "La duración de transición debe ser menor que cada toma."
+                    "The transition duration must be shorter than each shot."
                 )
         self.overlays.validate()
 
@@ -252,10 +252,10 @@ def freeze_vertices(vertices: Sequence[Sequence[Sequence[float]]]) -> Vertices:
     """Convert a 1–12 screen sequence into the immutable public shape."""
     polygons: List[Polygon] = []
     if not 1 <= len(vertices) <= 12:
-        raise ValueError("Se requieren entre 1 y 12 pantallas.")
+        raise ValueError("Between 1 and 12 screens are required.")
     for polygon in vertices:
         if len(polygon) != 4:
-            raise ValueError("Cada pantalla requiere cuatro vértices.")
+            raise ValueError("Each screen requires four vertices.")
         points = tuple((float(p[0]), float(p[1])) for p in polygon)
         polygons.append(points)  # type: ignore[arg-type]
     return tuple(polygons)  # type: ignore[return-value]

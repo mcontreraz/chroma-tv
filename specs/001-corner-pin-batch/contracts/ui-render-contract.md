@@ -2,35 +2,33 @@
 
 ## GUI → Renderer
 
-La GUI entrega un `RenderRequest` completamente validado y un `threading.Event`.
-Después de iniciar el worker no modifica el request. Solo puede solicitar
-cancelación activando el evento.
+The GUI delivers a fully validated `RenderRequest` and a `threading.Event`.
+After starting the worker it does not modify the request. It can only request
+cancellation by setting the event.
 
 ## Renderer → GUI
 
-El renderer invoca un callback con `RenderEvent`; el callback se limita a poner
-el evento en una cola. La GUI consume esa cola en el hilo principal.
+The renderer invokes a callback with a `RenderEvent`; the callback only places
+the event on a queue. The GUI consumes that queue on the main thread.
 
-Progreso de un render: composición ocupa 0–90 y multiplexado 90–100. El batch
-calcula progreso global ponderado por frames conocidos; si faltan, usa elementos
-completados.
+Render progress: composition occupies 0–90 and multiplexing 90–100. The batch
+computes global progress weighted by known frames; if they are missing, it uses
+completed items.
 
 ## Output Contract
 
 - Individual: `<input-stem>.mp4`.
 - Batch: `<input-stem>/<input-stem>.mp4`.
-- Una salida publicada es un MP4 reproducible con la resolución fija definida
-  por `MasterEditSettings.output_size` (1920×1080 por defecto), FPS de fuente
-  (o 30 si falta) y audio AAC cuando la fuente contiene audio.
-- No quedan archivos `.part`, temporales o directorios de trabajo al terminar.
-- Preview y renderer consumen el mismo `MasterDirector` para cámara, zoom y
-  transición en cada frame.
-- Las vistas de cámara se derivan de 1–12 polígonos mediante recortes centrados
-  en cada centroide y escalados a la resolución de salida; no dependen de una
-  cuadrícula fija.
+- A published output is a reproducible MP4 with the fixed resolution defined by
+  `MasterEditSettings.output_size` (1920×1080 by default), the source FPS (or 30
+  if missing) and AAC audio when the source contains audio.
+- No `.part` files, temporaries or work directories remain when finished.
+- Preview and renderer consume the same `MasterDirector` for camera, zoom and
+  transition on every frame.
+- Camera views derive from 1–12 polygons via crops centered on each centroid and
+  scaled to the output resolution; they do not depend on a fixed grid.
 
 ## Failure Contract
 
-Errores se convierten en un evento `failed` con mensaje para el usuario. Un fallo
-de batch no modifica el estado de otros elementos. La cancelación produce
-`cancelled`, nunca `failed`.
+Errors become a `failed` event with a message for the user. A batch failure does
+not modify other items' state. Cancellation produces `cancelled`, never `failed`.

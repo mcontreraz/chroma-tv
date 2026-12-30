@@ -69,7 +69,7 @@ class CalibrationStore:
                 "profiles": [
                     {
                         "id": "legacy-default",
-                        "name": "Predeterminada",
+                        "name": "Default",
                         "background_name": "",
                         "background_size": list(size),
                         "vertices": raw,
@@ -78,7 +78,7 @@ class CalibrationStore:
             }
             migrated = True
         if not isinstance(raw, dict) or raw.get("version") not in (1, 2, self.VERSION):
-            raise ValueError("Versión de perfiles no compatible.")
+            raise ValueError("Incompatible profile version.")
         if raw.get("version") in (1, 2):
             migrated = True
         profiles = [self._profile_from_dict(item) for item in raw.get("profiles", [])]
@@ -94,7 +94,7 @@ class CalibrationStore:
         self._validate_unique_names(profiles)
         identifiers = {profile.id for profile in profiles}
         if active_id is not None and active_id not in identifiers:
-            raise ValueError("El perfil activo no existe.")
+            raise ValueError("The active profile does not exist.")
         payload = {
             "version": self.VERSION,
             "active_profile": active_id,
@@ -115,7 +115,7 @@ class CalibrationStore:
     ) -> CalibrationProfile:
         clean_name = name.strip()
         if not clean_name:
-            raise ValueError("El perfil necesita un nombre.")
+            raise ValueError("The profile needs a name.")
         validated = validate_vertices(vertices, background_size)
         rects = CalibrationStore._resolve_rects(framing_rects, validated, background_size, aspect_ratio)
         return CalibrationProfile(
@@ -160,9 +160,9 @@ class CalibrationStore:
             name = str(item["name"]).strip()
             identifier = str(item["id"])
         except (KeyError, TypeError, ValueError, IndexError) as exc:
-            raise ValueError("El archivo contiene un perfil inválido.") from exc
+            raise ValueError("The file contains an invalid profile.") from exc
         if not name or not identifier:
-            raise ValueError("El perfil necesita nombre e identificador.")
+            raise ValueError("The profile needs a name and identifier.")
         raw_rects = item.get("framing_rects")
         rects = CalibrationStore._resolve_rects(raw_rects, vertices, size)
         overlays = SettingsStore._overlay_settings_from_dict(item.get("overlays"))
@@ -197,7 +197,7 @@ class CalibrationStore:
     def _validate_unique_names(profiles: Sequence[CalibrationProfile]) -> None:
         names = [profile.name.casefold() for profile in profiles]
         if len(names) != len(set(names)):
-            raise ValueError("Los nombres de perfiles deben ser únicos.")
+            raise ValueError("Profile names must be unique.")
 
     @staticmethod
     def _infer_legacy_size(raw) -> Tuple[int, int]:
@@ -306,7 +306,7 @@ class SettingsStore:
             return MasterEditSettings()
         raw = self.file.read()
         if not isinstance(raw, dict) or raw.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, self.VERSION):
-            raise ValueError("Versión de preferencias no compatible.")
+            raise ValueError("Incompatible preferences version.")
         pool_raw = raw.get("random_transition_pool")
         pool = tuple(pool_raw) if isinstance(pool_raw, (list, tuple)) else ()
         if not pool:

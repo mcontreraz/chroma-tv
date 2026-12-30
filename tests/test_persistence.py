@@ -26,7 +26,7 @@ class PersistenceTests(unittest.TestCase):
                 default_vertices((200, 120), 2),
                 background_path="/media/backgrounds/bg.png",
                 overlays=OverlaySettings(
-                    text_items=(TextOverlay(text="Suscríbete"),),
+                    text_items=(TextOverlay(text="Subscribe"),),
                     logo=LogoOverlay(path="/media/branding/logo.png"),
                     marquee=MarqueeOverlay(
                         path="/media/branding/marquee.png",
@@ -44,7 +44,7 @@ class PersistenceTests(unittest.TestCase):
             self.assertEqual(profiles[0], profile)
             self.assertEqual(len(profiles[0].vertices), 2)
             self.assertEqual(profiles[0].background_path, "/media/backgrounds/bg.png")
-            self.assertEqual(profiles[0].overlays.text_items[0].text, "Suscríbete")
+            self.assertEqual(profiles[0].overlays.text_items[0].text, "Subscribe")
             self.assertEqual(profiles[0].overlays.logo.path, "/media/branding/logo.png")
             self.assertEqual(
                 profiles[0].overlays.marquee.path, "/media/branding/marquee.png"
@@ -69,7 +69,7 @@ class PersistenceTests(unittest.TestCase):
                 json.dump(default_vertices((200, 120)), handle)
             profiles, active, migrated = CalibrationStore(path).load((200, 120))
             self.assertTrue(migrated)
-            self.assertEqual(profiles[0].name, "Predeterminada")
+            self.assertEqual(profiles[0].name, "Default")
             self.assertEqual(active, profiles[0].id)
             with path.open("r", encoding="utf-8") as handle:
                 self.assertEqual(json.load(handle)["version"], 3)

@@ -1,4 +1,4 @@
-# Tasks: Editor CRT Multicámara y Batch
+# Tasks: Multicam CRT Editor and Batch
 
 **Input**: Design documents from `specs/001-corner-pin-batch/`
 

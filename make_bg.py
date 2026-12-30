@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera un fondo de ejemplo (1280x720) con dos pantallas verdes."""
+"""Generate a sample background (1280x720) with two green screens."""
 import cv2
 import numpy as np
 
@@ -18,4 +18,4 @@ cv2.putText(fondo, "ChromaTV - sample bg", (40, 700),
             cv2.FONT_HERSHEY_SIMPLEX, 1.0, (200, 200, 200), 2)
 
 cv2.imwrite("background.png", fondo)
-print("background.png escrito", fondo.shape)
+print("background.png written", fondo.shape)

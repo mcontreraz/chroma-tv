@@ -44,16 +44,16 @@ def fit_rect_to_aspect(
     """Adjust a framing rect to an aspect ratio while preserving its center."""
     width, height = image_size
     if aspect_ratio <= 0 or not math.isfinite(aspect_ratio):
-        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+        raise ValueError("The framing aspect ratio must be positive.")
     if len(rect) != 4 or not all(math.isfinite(float(value)) for value in rect):
-        raise ValueError("El encuadre tiene coordenadas inválidas.")
+        raise ValueError("The framing rectangle has invalid coordinates.")
     x0, y0, x1, y1 = normalize_rect(rect)
     rect_width = x1 - x0
     rect_height = y1 - y0
     if rect_width < MIN_RECT_SIDE or rect_height < MIN_RECT_SIDE:
-        raise ValueError("El encuadre es demasiado pequeño.")
+        raise ValueError("The framing rectangle is too small.")
     if rect_width > width or rect_height > height:
-        raise ValueError("El encuadre es mayor que el fondo.")
+        raise ValueError("The framing rectangle is larger than the background.")
     current_ratio = rect_width / rect_height
     if abs(current_ratio - aspect_ratio) / aspect_ratio <= ASPECT_TOLERANCE:
         return clamp_rect((x0, y0, x1, y1), image_size)
@@ -89,7 +89,7 @@ def translate_rect(
     x0, y0, x1, y1 = normalize_rect(rect)
     w, h = x1 - x0, y1 - y0
     if not math.isfinite(dx) or not math.isfinite(dy):
-        raise ValueError("El desplazamiento del encuadre debe ser finito.")
+        raise ValueError("The framing offset must be finite.")
     x0 = max(0.0, min(x0 + dx, width - w))
     y0 = max(0.0, min(y0 + dy, height - h))
     return (x0, y0, x0 + w, y0 + h)
@@ -109,9 +109,9 @@ def resize_rect_keep_aspect(
     """Resize a rect by moving one corner, keeping the opposite fixed and the
     output aspect ratio locked. The result stays inside the image bounds."""
     if corner_index not in (0, 1, 2, 3):
-        raise ValueError("El vértice de encuadre debe estar entre 0 y 3.")
+        raise ValueError("The framing vertex must be between 0 and 3.")
     if aspect_ratio <= 0 or not math.isfinite(aspect_ratio):
-        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+        raise ValueError("The framing aspect ratio must be positive.")
     width, height = image_size
     x0, y0, x1, y1 = normalize_rect(rect)
     points = (x0, y0, x1, y1)
@@ -157,7 +157,7 @@ def resize_rect_by_bottom_edge(
     The result stays inside the image bounds.
     """
     if aspect_ratio <= 0 or not math.isfinite(aspect_ratio):
-        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+        raise ValueError("The framing aspect ratio must be positive.")
     width, height = image_size
     x0, y0, x1, y1 = normalize_rect(rect)
     cx = (x0 + x1) / 2.0
@@ -203,31 +203,31 @@ def validate_framing_rects(
     """Validate per-screen camera rectangles and return them normalized."""
     width, height = image_size
     if width < 2 or height < 2:
-        raise ValueError("Las dimensiones del fondo no son válidas.")
+        raise ValueError("The background dimensions are invalid.")
     if aspect_ratio <= 0:
-        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+        raise ValueError("The framing aspect ratio must be positive.")
     if not 1 <= screen_count <= 12:
-        raise ValueError("El número de pantallas debe estar entre 1 y 12.")
+        raise ValueError("The number of screens must be between 1 and 12.")
     rects_list = list(rects)
     if len(rects_list) != screen_count:
         raise ValueError(
-            "Se esperaban %d encuadres pero se recibieron %d."
+            "Expected %d framing rectangles but received %d."
             % (screen_count, len(rects_list))
         )
     normalized = []
     for index, rect in enumerate(rects_list):
         if len(rect) != 4 or not all(math.isfinite(float(v)) for v in rect):
-            raise ValueError("El encuadre %d tiene coordenadas inválidas." % (index + 1))
+            raise ValueError("Framing rectangle %d has invalid coordinates." % (index + 1))
         x0, y0, x1, y1 = normalize_rect(rect)
         w, h = x1 - x0, y1 - y0
         if w < MIN_RECT_SIDE or h < MIN_RECT_SIDE:
-            raise ValueError("El encuadre %d es demasiado pequeño." % (index + 1))
+            raise ValueError("Framing rectangle %d is too small." % (index + 1))
         if x0 < 0 or y0 < 0 or x1 > width or y1 > height:
-            raise ValueError("El encuadre %d queda fuera del fondo." % (index + 1))
+            raise ValueError("Framing rectangle %d is outside the background." % (index + 1))
         ratio = w / h
         if abs(ratio - aspect_ratio) / aspect_ratio > ASPECT_TOLERANCE:
             raise ValueError(
-                "El encuadre %d no respeta la relación de aspecto de salida." % (index + 1)
+                "Framing rectangle %d does not match the output aspect ratio." % (index + 1)
             )
         normalized.append((x0, y0, x1, y1))
     return tuple(normalized)
@@ -236,7 +236,7 @@ def validate_framing_rects(
 def as_array(vertices: Sequence[Sequence[Sequence[float]]]) -> np.ndarray:
     array = np.asarray(vertices, dtype=np.float32)
     if array.ndim != 3 or not 1 <= array.shape[0] <= 12 or array.shape[1:] != (4, 2):
-        raise ValueError("La calibración debe contener entre 1 y 12 pantallas de 4 puntos.")
+        raise ValueError("Calibration must contain between 1 and 12 screens of 4 points.")
     return array
 
 
@@ -248,23 +248,23 @@ def validate_vertices(
     """Validate and return vertices as float32 without mutating the input."""
     width, height = image_size
     if width < 2 or height < 2:
-        raise ValueError("Las dimensiones del fondo no son válidas.")
+        raise ValueError("The background dimensions are invalid.")
     array = as_array(vertices).copy()
     if not np.isfinite(array).all():
-        raise ValueError("Las coordenadas deben ser finitas.")
+        raise ValueError("Coordinates must be finite.")
     if (
         (array[:, :, 0] < 0).any()
         or (array[:, :, 0] > width - 1).any()
         or (array[:, :, 1] < 0).any()
         or (array[:, :, 1] > height - 1).any()
     ):
-        raise ValueError("Todos los vértices deben permanecer dentro del fondo.")
+        raise ValueError("All vertices must stay within the background.")
     for index, polygon in enumerate(array):
         contour = np.rint(polygon).astype(np.int32).reshape((-1, 1, 2))
         if abs(cv2.contourArea(polygon)) < minimum_area:
-            raise ValueError("La pantalla %d es demasiado pequeña." % (index + 1))
+            raise ValueError("Screen %d is too small." % (index + 1))
         if not cv2.isContourConvex(contour):
-            raise ValueError("La pantalla %d debe ser un cuadrilátero convexo." % (index + 1))
+            raise ValueError("Screen %d must be a convex quadrilateral." % (index + 1))
     return array
 
 
@@ -272,7 +272,7 @@ def default_vertices(
     image_size: Tuple[int, int], screen_count: int = 4, margin_ratio: float = 0.16
 ) -> Vertices:
     if not 1 <= screen_count <= 12:
-        raise ValueError("El número de pantallas debe estar entre 1 y 12.")
+        raise ValueError("The number of screens must be between 1 and 12.")
     width, height = image_size
     columns = int(math.ceil(math.sqrt(screen_count)))
     rows = int(math.ceil(screen_count / columns))
@@ -306,7 +306,7 @@ def order_quad(points: Sequence[Sequence[float]]) -> np.ndarray:
 def detect_chroma_screens(background: np.ndarray, maximum: int = 12) -> Vertices:
     """Detect green chroma regions and return ordered quadrilaterals."""
     if background is None or background.ndim != 3:
-        raise ValueError("El fondo no es válido para detección chroma.")
+        raise ValueError("The background is not valid for chroma detection.")
     hsv = cv2.cvtColor(background[:, :, :3], cv2.COLOR_BGR2HSV)
     mask = cv2.inRange(hsv, np.array([35, 55, 45]), np.array([90, 255, 255]))
     kernel = np.ones((7, 7), dtype=np.uint8)
@@ -328,7 +328,7 @@ def detect_chroma_screens(background: np.ndarray, maximum: int = 12) -> Vertices
     candidates.sort(key=lambda item: item[0], reverse=True)
     quads = [item[1] for item in candidates[:maximum]]
     if not quads:
-        raise ValueError("No se encontraron superficies verdes suficientemente grandes.")
+        raise ValueError("No sufficiently large green surfaces were found.")
     median_height = float(np.median([np.ptp(quad[:, 1]) for quad in quads]))
     row_tolerance = max(20.0, median_height * 0.6)
     rows = []
@@ -377,7 +377,7 @@ def scale_polygon(
     image_size: Tuple[int, int],
 ) -> Vertices:
     if not math.isfinite(factor) or factor <= 0:
-        raise ValueError("La escala debe ser mayor que cero.")
+        raise ValueError("The scale must be greater than zero.")
     array = as_array(vertices).copy()
     center = array[screen].mean(axis=0)
     array[screen] = center + (array[screen] - center) * factor
@@ -392,7 +392,7 @@ def rotate_polygon(
     image_size: Tuple[int, int],
 ) -> Vertices:
     if not math.isfinite(degrees):
-        raise ValueError("El ángulo debe ser finito.")
+        raise ValueError("The angle must be finite.")
     array = as_array(vertices).copy()
     center = array[screen].mean(axis=0)
     radians = math.radians(degrees)
@@ -434,7 +434,7 @@ class FrameCompositor:
         preserve_screen_foreground: bool = False,
     ):
         if background is None or background.ndim != 3:
-            raise ValueError("El fondo no es válido.")
+            raise ValueError("The background is not valid.")
         height = background.shape[0] - background.shape[0] % 2
         width = background.shape[1] - background.shape[1] % 2
         self.background = background[:height, :width, :3]
@@ -505,7 +505,7 @@ class FrameCompositor:
         """Project a source frame using cached geometry and foreground masks."""
         frame_height, frame_width = frame.shape[:2]
         if frame_width < 2 or frame_height < 2:
-            raise ValueError("El frame de video no tiene dimensiones válidas.")
+            raise ValueError("The video frame has invalid dimensions.")
         canvas = self.background.copy()
         matrices = self._perspective_matrices(frame_width, frame_height)
         for matrix, mask, restore_mask in zip(matrices, self._masks, self._restore_masks):
@@ -536,10 +536,10 @@ def camera_views(
     height, width = frame.shape[:2]
     out_width, out_height = output_size
     if out_width < 2 or out_height < 2:
-        raise ValueError("La resolución de salida es demasiado pequeña.")
+        raise ValueError("The output resolution is too small.")
     requested = set(range(len(rects))) if indices is None else set(indices)
     if any(index < 0 or index >= len(rects) for index in requested):
-        raise ValueError("El índice de cámara queda fuera del rango disponible.")
+        raise ValueError("The camera index is outside the available range.")
     views = [None] * len(rects)
     interpolation = cv2.INTER_AREA if out_width <= width and out_height <= height else cv2.INTER_LANCZOS4
     for index, (x0, y0, x1, y1) in enumerate(rects):
@@ -566,7 +566,7 @@ def centered_screen_views(
     height, width = frame.shape[:2]
     out_width, out_height = output_size or (width // 2, height // 2)
     if out_width < 2 or out_height < 2:
-        raise ValueError("La resolución de salida es demasiado pequeña.")
+        raise ValueError("The output resolution is too small.")
     rectangles = screen_view_rects(
         (width, height),
         vertices,
@@ -590,9 +590,9 @@ def screen_view_rects(
     """Return in-bounds camera rectangles containing each screen polygon."""
     width, height = image_size
     if aspect_ratio <= 0:
-        raise ValueError("La relación de aspecto del encuadre debe ser positiva.")
+        raise ValueError("The framing aspect ratio must be positive.")
     if not 0 <= padding_percent <= 200:
-        raise ValueError("El margen de encuadre debe estar entre 0% y 200%.")
+        raise ValueError("The framing margin must be between 0% and 200%.")
     rectangles = []
     expansion = 1.0 + padding_percent / 100.0
     for polygon in as_array(vertices):

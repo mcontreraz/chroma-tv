@@ -67,7 +67,8 @@ Latest verification before this handoff:
 
 ## Important behavior
 
-- `Detectar pantallas chroma al cargar` is enabled by default. Detection results
+- `Detect chroma screens on load` is
+  enabled by default. Detection results
   replace the manual count and remain editable.
 - With detection disabled or unsuccessful, the selected screen count creates a
   fallback grid.
@@ -75,23 +76,25 @@ Latest verification before this handoff:
 - Random sequences use one seed and never repeat a camera consecutively when
   more than one screen exists.
 - The right editor column scrolls; preview/render buttons may be below the fold.
-- `Video detrás del vidrio/reflejos` only restores foreground details when at
-  least 15% of a polygon is detected as green.
+- `Video behind glass/reflections` only
+  restores foreground details when at least 15% of a polygon is detected as green.
 - Preview and render prepare geometry, chroma masks and resized overlay assets
   once per worker, and resize only camera views needed by the current edit.
-- `Render rápido (VideoToolbox)` affects only final generation. It is enabled by
-  default, checks hardware availability before starting and rerenders through
-  the compatible software path if the hardware encoder fails.
-- `Margen por defecto %` controls the contextual space used to *generate or
+- `Fast render (VideoToolbox)` affects only
+  final generation. It is enabled by default, checks hardware availability
+  before starting and rerenders through the compatible software path if the
+  hardware encoder fails.
+- `Default margin %` controls the contextual space used to *generate or
   reset* framing rectangles from the screen polygons; it no longer drives the
   cyan rectangle live. The cyan rectangle is the exact source crop used by
   preview and render and is edited directly by dragging its corners/body.
 - Projection handles and cyan camera framing are intentionally separate: moving
-  a projection corner changes video placement; moving an encuadre corner or body
-  changes only the shot, and both are persisted independently on the profile.
-- *Restablecer encuadre activo* regenerates the active screen's rectangle from
-  its polygon using the default margin.
-- Existing encuadres created with the background aspect ratio are automatically
+  a projection corner changes video placement; moving a framing rectangle's
+  corner or body changes only the shot, and both are persisted independently on
+  the profile.
+- *Reset active framing* regenerates the active
+  screen's rectangle from its polygon using the default margin.
+- Existing framing rectangles created with the background aspect ratio are automatically
   fitted to the configured output aspect ratio without discarding their center.
 - Profile files use schema version 3. Versions 1 and 2 migrate automatically;
   version 1 lacked background/overlay data and version 2 lacked the marquee.

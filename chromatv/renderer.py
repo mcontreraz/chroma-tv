@@ -62,7 +62,7 @@ class FFmpegHardwareWriter:
 
     def write(self, frame) -> None:
         if self.process.stdin is None:
-            raise HardwareEncodingError("El encoder VideoToolbox ya está cerrado.")
+            raise HardwareEncodingError("The VideoToolbox encoder is already closed.")
         try:
             if not frame.flags["C_CONTIGUOUS"]:
                 frame = frame.copy()
@@ -70,12 +70,12 @@ class FFmpegHardwareWriter:
             while pending:
                 written = self.process.stdin.write(pending)
                 if not written:
-                    raise BrokenPipeError("FFmpeg cerró la entrada de video.")
+                    raise BrokenPipeError("FFmpeg closed the video input.")
                 pending = pending[written:]
         except (BrokenPipeError, OSError, ValueError) as exc:
             detail = self._finish_after_failure()
             raise HardwareEncodingError(
-                "VideoToolbox interrumpió la codificación: %s" % (detail or exc)
+                "VideoToolbox interrupted encoding: %s" % (detail or exc)
             )
 
     def close(self, cancel_event) -> None:
@@ -85,12 +85,12 @@ class FFmpegHardwareWriter:
         while self.process.poll() is None:
             if cancel_event.is_set():
                 self.abort()
-                raise RenderCancelled("Render cancelado por el usuario.")
+                raise RenderCancelled("Render canceled by the user.")
             time.sleep(0.05)
         detail = self._stderr()
         if self.process.returncode:
             raise HardwareEncodingError(
-                "VideoToolbox no pudo finalizar el video: %s" % detail
+                "VideoToolbox could not finish the video: %s" % detail
             )
 
     def abort(self) -> None:
@@ -133,9 +133,9 @@ class MasterSequence:
     def __init__(self, settings: MasterEditSettings, screen_count: int = 4):
         settings.validate()
         if not 1 <= screen_count <= 12:
-            raise ValueError("El número de pantallas debe estar entre 1 y 12.")
+            raise ValueError("The number of screens must be between 1 and 12.")
         if settings.mode == "custom" and any(camera > screen_count for camera in settings.custom_sequence):
-            raise ValueError("La secuencia personalizada referencia una pantalla inexistente.")
+            raise ValueError("The custom sequence references a nonexistent screen.")
         self.settings = settings
         self.screen_count = screen_count
         self._random = random.Random(settings.seed)
@@ -143,7 +143,7 @@ class MasterSequence:
 
     def camera_for_shot(self, shot: int) -> int:
         if shot < 0:
-            raise ValueError("El índice de toma no puede ser negativo.")
+            raise ValueError("The shot index cannot be negative.")
         if self.settings.mode == "sequential":
             return shot % self.screen_count
         if self.settings.mode == "custom":
@@ -352,7 +352,7 @@ class Renderer:
     def run(self, request: RenderRequest, cancel_event, emit: EventCallback) -> Tuple[str, ...]:
         request.master.validate()
         if not self.ffmpeg_path:
-            raise RuntimeError("FFmpeg no está instalado o no está disponible en PATH.")
+            raise RuntimeError("FFmpeg is not installed or is not available in PATH.")
         use_hardware = (
             request.master.fast_render_enabled and self._video_toolbox_available()
         )
@@ -364,7 +364,7 @@ class Renderer:
                 emit(
                     RenderEvent(
                         "status",
-                        message="VideoToolbox no disponible; reintentando por software: %s"
+                        message="VideoToolbox unavailable; retrying with software encoding: %s"
                         % exc,
                     )
                 )
@@ -390,7 +390,7 @@ class Renderer:
             self._check_cancel(cancel_event)
             background = cv2.imread(request.background_path, cv2.IMREAD_COLOR)
             if background is None:
-                raise RuntimeError("No se pudo leer el fondo: %s" % request.background_path)
+                raise RuntimeError("Could not read the background: %s" % request.background_path)
             even_height = background.shape[0] - background.shape[0] % 2
             even_width = background.shape[1] - background.shape[1] % 2
             background = background[:even_height, :even_width]
@@ -400,7 +400,7 @@ class Renderer:
                 int(request.master.output_size[1]) - int(request.master.output_size[1]) % 2,
             )
             if output_size[0] < 2 or output_size[1] < 2:
-                raise ValueError("La resolución de salida es demasiado pequeña.")
+                raise ValueError("The output resolution is too small.")
             aspect = output_size[0] / float(output_size[1])
             if request.framing_rects and len(request.framing_rects) == len(request.vertices):
                 framing_rects = request.framing_rects
@@ -414,7 +414,7 @@ class Renderer:
 
             capture = cv2.VideoCapture(request.video_path)
             if not capture.isOpened():
-                raise RuntimeError("No se pudo abrir el video: %s" % request.video_path)
+                raise RuntimeError("Could not open the video: %s" % request.video_path)
             fps = float(capture.get(cv2.CAP_PROP_FPS)) or 30.0
             if fps <= 0:
                 fps = 30.0
@@ -434,7 +434,7 @@ class Renderer:
                     raw_path = temporary_dir / (name + ".video.mp4")
                     writer = cv2.VideoWriter(str(raw_path), fourcc, fps, output_size)
                     if not writer.isOpened():
-                        raise RuntimeError("No se pudo crear el escritor para %s." % name)
+                        raise RuntimeError("Could not create the writer for %s." % name)
                     raw_paths[name] = raw_path
                     writers[name] = writer
 
@@ -448,9 +448,9 @@ class Renderer:
             frame_index = 0
             last_percent = -1
             status = (
-                "Componiendo y codificando con VideoToolbox…"
+                "Compositing and encoding with VideoToolbox…"
                 if use_hardware
-                else "Componiendo video…"
+                else "Compositing video…"
             )
             emit(RenderEvent("status", message=status))
             while True:
@@ -492,12 +492,12 @@ class Renderer:
                         last_percent = percent
                         emit(RenderEvent("progress", min(self.VIDEO_PROGRESS_WEIGHT, percent)))
             if frame_index == 0:
-                raise RuntimeError("El video no contiene frames legibles.")
+                raise RuntimeError("The video contains no readable frames.")
 
             capture.release()
             capture = None
             if hardware_writer is not None:
-                emit(RenderEvent("status", message="Finalizando video acelerado…"))
+                emit(RenderEvent("status", message="Finishing accelerated video…"))
                 hardware_writer.close(cancel_event)
                 hardware_writer = None
             for writer in writers.values():
@@ -509,7 +509,7 @@ class Renderer:
                 total = len(raw_paths)
                 for index, (name, raw_path) in enumerate(raw_paths.items(), 1):
                     self._check_cancel(cancel_event)
-                    emit(RenderEvent("status", message="Integrando audio en %s…" % name))
+                    emit(RenderEvent("status", message="Muxing audio into %s…" % name))
                     part_path = temporary_dir / (name + ".part.mp4")
                     self._mux_audio(raw_path, request.video_path, part_path, cancel_event)
                     final_parts[name] = part_path
@@ -518,7 +518,7 @@ class Renderer:
 
             published = self._publish_group(final_parts, output_dir)
             outputs = tuple(str(path) for path in published)
-            emit(RenderEvent("completed", 100.0, "Render completado.", outputs))
+            emit(RenderEvent("completed", 100.0, "Render complete.", outputs))
             return outputs
         finally:
             if capture is not None:
@@ -645,12 +645,12 @@ class Renderer:
                     process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     process.kill()
-                raise RenderCancelled("Render cancelado por el usuario.")
+                raise RenderCancelled("Render canceled by the user.")
             time.sleep(0.05)
         _, stderr = process.communicate()
         if process.returncode:
             detail = stderr.decode("utf-8", errors="replace").strip()
-            raise RuntimeError("FFmpeg no pudo integrar el audio: %s" % detail)
+            raise RuntimeError("FFmpeg could not mux the audio: %s" % detail)
 
     @staticmethod
     def _publish_group(parts: Dict[str, Path], output_dir: Path) -> List[Path]:
@@ -684,4 +684,4 @@ class Renderer:
     @staticmethod
     def _check_cancel(cancel_event) -> None:
         if cancel_event.is_set():
-            raise RenderCancelled("Render cancelado por el usuario.")
+            raise RenderCancelled("Render canceled by the user.")

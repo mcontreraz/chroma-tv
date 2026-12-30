@@ -47,49 +47,49 @@ class MasterPanelMixin:
     # ------------------------------------------------------------------
 
     def _build_master_controls(self, parent) -> None:
-        master = ttk.LabelFrame(parent, text="Opciones del máster", padding=8)
+        master = ttk.LabelFrame(parent, text="Master options", padding=8)
         master.pack(fill="x", pady=(0, 7))
         master.columnconfigure(1, weight=1)
 
-        ttk.Label(master, text="Patrón:").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(master, text="Pattern:").grid(row=0, column=0, sticky="w", pady=2)
         self.mode_combo = ttk.Combobox(
             master, textvariable=self.mode_var,
-            values=("Secuencial", "Personalizado", "Aleatorio"), state="readonly",
+            values=("Sequential", "Custom", "Random"), state="readonly",
         )
         self.mode_combo.grid(row=0, column=1, sticky="ew", pady=2)
         self.mode_combo.bind("<<ComboboxSelected>>", lambda _event: self._master_effect_changed())
 
-        ttk.Label(master, text="Secuencia:").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(master, text="Sequence:").grid(row=1, column=0, sticky="w", pady=2)
         ttk.Entry(master, textvariable=self.sequence_var).grid(row=1, column=1, sticky="ew", pady=2)
-        ttk.Label(master, text="Semilla:").grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Label(master, text="Seed:").grid(row=2, column=0, sticky="w", pady=2)
         ttk.Entry(master, textvariable=self.seed_var).grid(row=2, column=1, sticky="ew", pady=2)
-        ttk.Label(master, text="Intervalo (s):").grid(row=3, column=0, sticky="w", pady=2)
+        ttk.Label(master, text="Interval (s):").grid(row=3, column=0, sticky="w", pady=2)
         ttk.Entry(master, textvariable=self.interval_var).grid(row=3, column=1, sticky="ew", pady=2)
 
-        ttk.Label(master, text="Transición:").grid(row=4, column=0, sticky="w", pady=2)
+        ttk.Label(master, text="Transition:").grid(row=4, column=0, sticky="w", pady=2)
         transition_frame = ttk.Frame(master)
         transition_frame.grid(row=4, column=1, sticky="ew", pady=2)
         self.transition_combo = ttk.Combobox(
             transition_frame,
             textvariable=self.transition_var,
             values=(
-                "Corte directo", "Fundido cruzado", "Fundido a negro",
-                "Barrido horizontal", "Deslizamiento", "Zoom cruzado", "Desenfoque cruzado",
+                "Hard cut", "Crossfade", "Fade to black",
+                "Wipe", "Slide", "Zoom cross", "Blur cross",
             ),
             state="readonly",
         )
         self.transition_combo.pack(side="left", fill="x", expand=True)
-        ttk.Label(transition_frame, text="Duración (s):").pack(side="left", padx=(8, 2))
+        ttk.Label(transition_frame, text="Duration (s):").pack(side="left", padx=(8, 2))
         ttk.Entry(transition_frame, textvariable=self.transition_seconds_var, width=5).pack(side="left")
         random_frame = ttk.Frame(master)
         random_frame.grid(row=5, column=0, columnspan=2, sticky="w", pady=2)
         ttk.Checkbutton(
             random_frame,
-            text="Transiciones aleatorias",
+            text="Random transitions",
             variable=self.random_transitions_var,
             command=self._toggle_random_transitions,
         ).pack(side="left")
-        ttk.Label(random_frame, text="(selecciona pool abajo)").pack(side="left", padx=6)
+        ttk.Label(random_frame, text="(select pool below)").pack(side="left", padx=6)
 
         pool_frame = ttk.Frame(master)
         pool_frame.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(0, 4))
@@ -114,19 +114,19 @@ class MasterPanelMixin:
         ttk.Entry(zoom_frame, textvariable=self.zoom_percent_var, width=5).pack(side="left", padx=4)
         ttk.Checkbutton(
             master,
-            text="Video detrás del vidrio/reflejos",
+            text="Video behind glass/reflections",
             variable=self.video_behind_var,
         ).grid(row=8, column=0, columnspan=2, sticky="w")
 
-        ttk.Label(master, text="Margen por defecto %:").grid(row=9, column=0, sticky="w", pady=2)
+        ttk.Label(master, text="Default margin %:").grid(row=9, column=0, sticky="w", pady=2)
         ttk.Entry(master, textvariable=self.framing_padding_var).grid(
             row=9, column=1, sticky="ew", pady=2
         )
         ttk.Button(
-            master, text="Restablecer encuadre activo", command=self._reset_framing
+            master, text="Reset active framing", command=self._reset_framing
         ).grid(row=10, column=0, columnspan=2, sticky="ew", pady=2)
 
-        ttk.Label(master, text="Salida (ancho × alto):").grid(
+        ttk.Label(master, text="Output (width × height):").grid(
             row=11, column=0, sticky="w", pady=(8, 2)
         )
         output_size_frame = ttk.Frame(master)
@@ -147,7 +147,7 @@ class MasterPanelMixin:
         ken_burns_frame.grid(row=12, column=1, sticky="ew", pady=2)
         ttk.Checkbutton(
             ken_burns_frame,
-            text="Activar",
+            text="Enable",
             variable=self.ken_burns_enabled_var,
             command=self._master_effect_changed,
         ).pack(side="left")
@@ -157,7 +157,7 @@ class MasterPanelMixin:
         ttk.Label(ken_burns_frame, text="\u2192").pack(side="left", padx=2)
         ken_burns_end_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_zoom_end_var, width=5)
         ken_burns_end_entry.pack(side="left")
-        ttk.Label(ken_burns_frame, text="Semilla:").pack(side="left", padx=(8, 2))
+        ttk.Label(ken_burns_frame, text="Seed:").pack(side="left", padx=(8, 2))
         ken_burns_seed_entry = ttk.Entry(ken_burns_frame, textvariable=self.ken_burns_seed_var, width=6)
         ken_burns_seed_entry.pack(side="left")
         for entry in (ken_burns_start_entry, ken_burns_end_entry, ken_burns_seed_entry):
@@ -167,23 +167,23 @@ class MasterPanelMixin:
 
         ttk.Checkbutton(
             master,
-            text="Render rápido (VideoToolbox; fallback automático)",
+            text="Fast render (VideoToolbox; automatic fallback)",
             variable=self.fast_render_enabled_var,
         ).grid(row=13, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         preview_actions = ttk.Frame(master)
         preview_actions.grid(row=14, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.preview_master_button = ttk.Button(
-            preview_actions, text="\u25b6 Previsualizar máster", command=self._start_master_preview
+            preview_actions, text="\u25b6 Preview master", command=self._start_master_preview
         )
         self.preview_master_button.pack(side="left", fill="x", expand=True)
         self.stop_preview_button = ttk.Button(
-            preview_actions, text="\u25a0 Detener", command=self._stop_master_preview, state="disabled"
+            preview_actions, text="\u25a0 Stop", command=self._stop_master_preview, state="disabled"
         )
         self.stop_preview_button.pack(side="left", padx=(5, 0))
         self.action_buttons.append(self.preview_master_button)
 
-        crt = CollapsibleSection(parent, "Efectos CRT (solo videos)", expanded=False)
+        crt = CollapsibleSection(parent, "CRT effects (videos only)", expanded=False)
         crt.pack(fill="x", pady=(0, 7))
         ttk.Checkbutton(
             crt.content,
@@ -191,25 +191,25 @@ class MasterPanelMixin:
             variable=self.crt_scanlines_enabled_var,
             command=self._master_effect_changed,
         ).grid(row=0, column=0, sticky="w")
-        ttk.Label(crt.content, text="Intensidad:").grid(row=0, column=1, sticky="w", padx=(8, 2))
+        ttk.Label(crt.content, text="Intensity:").grid(row=0, column=1, sticky="w", padx=(8, 2))
         crt_scanlines_entry = ttk.Entry(crt.content, textvariable=self.crt_scanlines_intensity_var, width=5)
         crt_scanlines_entry.grid(row=0, column=2, sticky="w")
         ttk.Checkbutton(
             crt.content,
-            text="Brillo de fósforo",
+            text="Phosphor glow",
             variable=self.crt_glow_enabled_var,
             command=self._master_effect_changed,
         ).grid(row=1, column=0, sticky="w")
-        ttk.Label(crt.content, text="Intensidad:").grid(row=1, column=1, sticky="w", padx=(8, 2))
+        ttk.Label(crt.content, text="Intensity:").grid(row=1, column=1, sticky="w", padx=(8, 2))
         crt_glow_entry = ttk.Entry(crt.content, textvariable=self.crt_glow_intensity_var, width=5)
         crt_glow_entry.grid(row=1, column=2, sticky="w")
         ttk.Checkbutton(
             crt.content,
-            text="Curvatura CRT",
+            text="CRT curvature",
             variable=self.crt_curvature_enabled_var,
             command=self._master_effect_changed,
         ).grid(row=2, column=0, sticky="w")
-        ttk.Label(crt.content, text="Cantidad:").grid(row=2, column=1, sticky="w", padx=(8, 2))
+        ttk.Label(crt.content, text="Amount:").grid(row=2, column=1, sticky="w", padx=(8, 2))
         crt_curvature_entry = ttk.Entry(crt.content, textvariable=self.crt_curvature_amount_var, width=5)
         crt_curvature_entry.grid(row=2, column=2, sticky="w")
         for entry in (crt_scanlines_entry, crt_glow_entry, crt_curvature_entry):
@@ -219,12 +219,12 @@ class MasterPanelMixin:
         render_frame = ttk.Frame(parent)
         render_frame.pack(fill="x")
         self.individual_render_button = ttk.Button(
-            render_frame, text="Renderizar máster", command=self._start_individual
+            render_frame, text="Render master", command=self._start_individual
         )
         self.individual_render_button.pack(side="left", fill="x", expand=True)
         self.action_buttons.append(self.individual_render_button)
         self.individual_cancel = ttk.Button(
-            render_frame, text="Cancelar", command=self._cancel_individual, state="disabled"
+            render_frame, text="Cancel", command=self._cancel_individual, state="disabled"
         )
         self.individual_cancel.pack(side="left", padx=5)
 
@@ -291,18 +291,18 @@ class MasterPanelMixin:
             if self.vertices is not None and settings.mode == "custom" and any(
                 camera > len(self.vertices) for camera in settings.custom_sequence
             ):
-                raise ValueError("La secuencia referencia una pantalla inexistente.")
+                raise ValueError("The sequence references a nonexistent screen.")
             return settings
         except (ValueError, KeyError) as exc:
-            raise ValueError("Revisa las opciones del máster: %s" % exc)
+            raise ValueError("Check the master options: %s" % exc)
 
     def _validated_request(self, video_path: str, output_dir: str) -> RenderRequest:
         if self.background is None or self.vertices is None or not self.background_var.get():
-            raise ValueError("Carga un fondo y una calibración válida.")
+            raise ValueError("Load a background and a valid calibration.")
         if not video_path:
-            raise ValueError("Selecciona un video.")
+            raise ValueError("Select a video.")
         if not output_dir:
-            raise ValueError("Selecciona una carpeta de salida.")
+            raise ValueError("Select an output folder.")
         validate_vertices(self.vertices, self._background_size())
         rects = self._normalize_framing_rects(self.framing_rects or ())
         self.framing_rects = rects
@@ -326,13 +326,13 @@ class MasterPanelMixin:
             filename = output_filename(request.video_path)
             conflicts = [filename] if (Path(request.output_dir) / filename).exists() else []
             if conflicts and not messagebox.askyesno(
-                "Reemplazar salidas",
-                "Ya existen %s. ¿Reemplazarlas al completar el render?" % ", ".join(conflicts),
+                "Replace outputs",
+                "%s already exist. Replace them when the render completes?" % ", ".join(conflicts),
             ):
                 return
             self.settings_store.save(request.master)
         except Exception as exc:
-            messagebox.showerror("No se puede iniciar", str(exc))
+            messagebox.showerror("Cannot start", str(exc))
             return
         self.cancel_event = threading.Event()
         self._set_busy("individual")
@@ -350,4 +350,4 @@ class MasterPanelMixin:
     def _cancel_individual(self) -> None:
         if self.cancel_event:
             self.cancel_event.set()
-            self.status_var.set("Cancelando render…")
+            self.status_var.set("Canceling render…")

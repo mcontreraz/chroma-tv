@@ -80,7 +80,8 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
   guide). The editor exposes drag handles on the corners and body of the active
   screen's rectangle; corner dragging resizes while locking the output aspect
   ratio and body dragging translates it, both clamped to the photograph. The
-  `Margen por defecto %` setting and the *Restablecer encuadre activo* button
+  `Default margin %` setting and the
+  *Reset active framing* button
   derive or reset framing rectangles from the screen polygons; once edited,
   framing rectangles are stored per profile and travel with calibration so the
   chosen master shot no longer drifts with polygon edits.
@@ -145,7 +146,7 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
   independent of background dimensions); tight source crops are upscaled to it.
   Resolution presets/aspect choices beyond explicit even width×height remain
   out of scope.
-- Near image boundaries, an encuadre is shifted to remain within the photo, so
+- Near image boundaries, a framing rectangle is shifted to remain within the photo, so
   its screen cannot always occupy the mathematically exact frame center. Editing
   also clamps and may shrink the rectangle to keep the output aspect ratio.
 - Frame composition remains CPU-bound and jobs are processed sequentially;

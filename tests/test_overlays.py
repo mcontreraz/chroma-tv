@@ -140,7 +140,7 @@ class OverlayTests(unittest.TestCase):
             path = os.path.join(directory, "opaque.png")
             cv2.imwrite(path, np.zeros((10, 10, 3), dtype=np.uint8))
             settings = OverlaySettings(marquee=MarqueeOverlay(path=path))
-            with self.assertRaisesRegex(ValueError, "canal alfa"):
+            with self.assertRaisesRegex(ValueError, "alpha/transparency"):
                 compose_overlays(
                     np.zeros((20, 20, 3), dtype=np.uint8), settings, frame_index=0, fps=30.0
                 )

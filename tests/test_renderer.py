@@ -100,7 +100,7 @@ class RendererTests(unittest.TestCase):
         self.assertEqual(renderer._run_pipeline.call_count, 2)
         self.assertTrue(renderer._run_pipeline.call_args_list[0].kwargs["use_hardware"])
         self.assertFalse(renderer._run_pipeline.call_args_list[1].kwargs["use_hardware"])
-        self.assertTrue(any("reintentando por software" in event.message for event in events))
+        self.assertTrue(any("retrying with software encoding" in event.message for event in events))
 
     def test_disabled_fast_render_skips_hardware_probe(self):
         renderer = Renderer(ffmpeg_path="ffmpeg")

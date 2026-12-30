@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Editor CRT Multicámara y Batch
+# Specification Quality Checklist: Multicam CRT Editor and Batch
 
 **Purpose**: Validate specification completeness and quality before planning
 **Created**: 2026-07-21

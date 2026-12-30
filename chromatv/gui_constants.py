@@ -6,19 +6,19 @@ from .geometry import normalize_rect
 
 
 MODE_LABELS = {
-    "Secuencial": "sequential",
-    "Personalizado": "custom",
-    "Aleatorio": "random",
+    "Sequential": "sequential",
+    "Custom": "custom",
+    "Random": "random",
 }
 MODE_NAMES = {value: key for key, value in MODE_LABELS.items()}
 TRANSITION_LABELS = {
-    "Corte directo": "cut",
-    "Fundido cruzado": "crossfade",
-    "Fundido a negro": "fade_black",
-    "Barrido horizontal": "wipe",
-    "Deslizamiento": "slide",
-    "Zoom cruzado": "zoom_cross",
-    "Desenfoque cruzado": "blur_cross",
+    "Hard cut": "cut",
+    "Crossfade": "crossfade",
+    "Fade to black": "fade_black",
+    "Wipe": "wipe",
+    "Slide": "slide",
+    "Zoom cross": "zoom_cross",
+    "Blur cross": "blur_cross",
 }
 TRANSITION_NAMES = {value: key for key, value in TRANSITION_LABELS.items()}
 POINT_NAMES = ("TL", "TR", "BR", "BL")

@@ -1,4 +1,4 @@
-# Media de usuario / salidas generadas
+# User media / generated outputs
 video/
 output.mp4
 *.mp4
@@ -10,9 +10,9 @@ assets/*.jpg
 __pycache__/
 .venv/
 
-# Estado local de la aplicación
+# Local application state
 app_settings.json
 config_vertices.json
 
-# Herramientas locales de agente
+# Local agent tooling
 .codewhale/
