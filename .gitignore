@@ -13,3 +13,6 @@ __pycache__/
 # Estado local de la aplicación
 app_settings.json
 config_vertices.json
+
+# Herramientas locales de agente
+.codewhale/
