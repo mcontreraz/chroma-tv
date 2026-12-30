@@ -113,8 +113,9 @@ Latest verification before this handoff:
 
 - No generic screen detection for photos without green chroma.
 - Preview has no audio and does not currently expose pause or seeking.
-- Output size is fixed by `MasterEditSettings.output_size` (default 1920×1080)
-  and is independent of the background resolution.
+- Output size comes from `MasterEditSettings.output_size` (default 1920×1080,
+  editable as even width×height in the GUI) and is independent of the
+  background resolution.
 - Video fitting currently fills the destination quadrilateral; aspect-preserving
   contain/cover modes are not yet implemented.
 - Ken Burns uses linear easing; ease-in/out curves would make motion more natural.

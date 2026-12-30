@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-07-21
-- **Last amended**: 2026-07-24
+- **Last amended**: 2026-12-30
 - **Decision owners**: Project owner and Codex
 
 ## Context
@@ -65,9 +65,11 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - Each preview/render worker prepares fixed homographies, polygon/chroma masks
   and resized overlay assets once. Per-frame work reuses those caches and
   materializes only the camera views required by the active cut or transition.
-- Each camera view derives from an aspect-correct crop around its screen polygon.
-  A configurable margin controls surrounding context; the crop is resized to
-  half-background output resolution and shown as a cyan guide in the editor.
+- Each camera view derives from its editable framing rectangle. A configurable
+  default margin controls surrounding context when rectangles are generated or
+  reset; the crop is resized to the configured output resolution
+  (`output_size`, default 1920×1080, independent of the background) and shown
+  as a cyan guide in the editor.
 - `MasterDirector` is shared by preview and render. It supports sequential,
   custom and deterministic random selection; progressive zoom; cut, crossfade,
   fade-to-black, wipe, slide, zoom-cross and blur-cross transitions.
@@ -139,8 +141,10 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 - Preview is silent; audio is attached only to the rendered MP4.
 - Chroma detection is green-specific. Arbitrary photographs require manual
   calibration or a future trained segmentation model.
-- Output resolution remains half the background dimensions; tight source crops
-  are upscaled to that resolution.
+- Output resolution is fixed per job by `output_size` (default 1920×1080,
+  independent of background dimensions); tight source crops are upscaled to it.
+  Resolution presets/aspect choices beyond explicit even width×height remain
+  out of scope.
 - Near image boundaries, an encuadre is shifted to remain within the photo, so
   its screen cannot always occupy the mathematically exact frame center. Editing
   also clamps and may shrink the rectangle to keep the output aspect ratio.
@@ -150,5 +154,4 @@ worker and a two-frame queue; stale frames are dropped instead of blocking the U
 ## Revisit when
 
 - Non-chroma automatic detection becomes a committed requirement.
-- Output resolution/aspect ratio must be user-configurable.
 - Preview audio, GPU rendering or parallel batch execution is required.
